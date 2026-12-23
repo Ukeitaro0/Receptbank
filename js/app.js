@@ -140,8 +140,8 @@
   const getRecipe = (id) => allRecipes().find((r) => r.id === id);
   const portions = (hh) => hh.adults + hh.boxes + hh.kids * KID;
 
-  /* Rättyp: styr färg, prick i veckoremsan och emoji. */
-  const KIND = { fisk: ['🐟', 'Fisk'], fagel: ['🍗', 'Fågel'], kott: ['🥩', 'Kött'], vego: ['🥦', 'Vegetariskt'], agg: ['🥚', 'Ägg'] };
+  /* Rättyp: styr filtren i receptlistan. */
+  const KIND = { fisk: 'Fisk', fagel: 'Fågel', kott: 'Kött', vego: 'Vego', agg: 'Ägg' };
   const KINDS = Object.keys(KIND);
   function kindOf(r) {
     const ps = (r.lines || []).filter((l) => l.role === 'protein').map((l) => ({ i: ing(l.id), w: l.g / (ing(l.id).pg || 125) })).sort((a, b) => b.w - a.w);
@@ -152,8 +152,6 @@
     if (top.id === 'agg') return 'agg';
     return top.g ? 'kott' : 'vego';
   }
-  const EMOJI = [[/burgare/, '🍔'], [/soppa/, '🍲'], [/wok/, '🥡'], [/curry|gryta/, '🍛'], [/räk/, '🦐'], [/sallad/, '🥗']];
-  const emojiOf = (r) => r.emoji || (EMOJI.find(([re]) => re.test(r.title.toLowerCase())) || [])[1] || KIND[kindOf(r)][0];
   const dishPic = (r, size) => window.drawPlate(r, size);
   /* "Ugnslax med citron, rostad broccoli" → ["Ugnslax", "citron, rostad broccoli"] */
   const splitTitle = (t) => { const m = /^(.+?) med (.+)$/i.exec(t); return m ? [m[1].replace(/\s*\([^)]*\)/g, ''), m[2]] : [t, '']; };
@@ -163,6 +161,9 @@
     swap: '<path d="M5 12a7 7 0 0 1 12-5l2 2M19 12a7 7 0 0 1-12 5l-2-2M19 5v4h-4M5 19v-4h4"/>',
     edit: '<path d="M5 19l1-4L16 5l3 3L9 18z"/>', copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 5.5h-8a3 3 0 0 0-3 3v7"/>',
     close: '<path d="M6 6l12 12M18 6L6 18"/>', list: '<path d="M8 7h12M8 12h12M8 17h12M4 7h.01M4 12h.01M4 17h.01"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>', share: '<path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/>', home: '<path d="M4 11l8-7 8 7v8.5h-5.5V14h-5v5.5H4z"/>',
+    sort: '<path d="M8 5v14M4.5 15.5L8 19l3.5-3.5M16 19V5M12.5 8.5L16 5l3.5 3.5"/>',
+    out: '<path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21v-7M17 14c-3-1-3-10 0-11z"/>', box: '<path d="M4 9h16l-1.5 10.5h-13zM3 5.5h18V9H3z"/>',
     clock: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/>'
   };
   const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
@@ -303,12 +304,13 @@
   }
   const STATUS_ICON = { ok: '✓', info: 'ℹ', warn: '!', err: '✕' };
   const badge = (s) => `<span class="st st-${s}">${STATUS_ICON[s]}</span>`;
-  const chip = (t, cls = '') => `<span class="chip ${cls}">${t}</span>`;
   const stepper = (key, val, min = 0) => `<span class="stepper" data-key="${key}"><button data-d="-1" ${val <= min ? 'disabled' : ''} aria-label="minska">−</button><b>${val}</b><button data-d="1" aria-label="öka">+</button></span>`;
-  const satChip = (sat) => chip(`mättat ${fmt(sat)} g`, sat <= S.profile.satDinner ? 'chip-good' : sat > S.profile.satDinner * 1.15 ? 'chip-bad' : '');
-  function recipeChips(r, a) {
-    return [chip(`⏱ ${r.active} min`), S.profile.ldl ? satChip(a.n[4]) : '', r.lyx ? chip('✨ fredag', 'chip-lyx') : '', a.avoid.length ? chip('undvik!', 'chip-bad') : ''].join('');
+  /* Rad med tid, och mättat fett bara när det sticker ut. */
+  function metaLine(r, a) {
+    const hi = S.profile.ldl && a.n[4] > S.profile.satDinner;
+    return `<span class="ml">${r.active} min${hi ? `, <span class="bad">mättat ${fmt(a.n[4])} g</span>` : ''}</span>${a.avoid.length ? `<span class="ml bad">Innehåller ${esc(a.avoid.join(', ').toLowerCase())}</span>` : ''}`;
   }
+  const seg = (items, attr) => `<div class="seg">${items.map(([k, n, on]) => `<button data-${attr}="${k}" class="${on ? 'on' : ''}" aria-pressed="${!!on}">${n}</button>`).join('')}</div>`;
 
   /* ================= Router ================= */
   function route() {
@@ -336,7 +338,7 @@
   const go = (h) => { if (location.hash === h) route(); else location.hash = h; };
 
   /* ================= Vecka ================= */
-  const SPECIAL = { '@ute': ['🍽️', 'Äta ute', 'Inte hemma'], '@rest': ['📦', 'Rester', 'Ingen matlagning'] };
+  const SPECIAL = { '@ute': [icon('out'), 'Äta ute', 'Inte hemma'], '@rest': [icon('box'), 'Rester', 'Ingen matlagning'] };
   const WD = ['mån', 'tis', 'ons', 'tors', 'fre', 'lör', 'sön'];
   const planned = (d) => (S.plan[d] && !SPECIAL[S.plan[d]] && getRecipe(S.plan[d])) || null;
   let LAST_FILL = null;
@@ -481,23 +483,22 @@
     const days = weekDays(Math.round((parseISO(mondayOf(d)) - parseISO(mondayOf(today()))) / (7 * 864e5)));
     const cand = candidates(); const candMap = Object.fromEntries(cand.map((c) => [c.r.id, c]));
     const cards = SG.shown.map((id) => candMap[id] || (getRecipe(id) && { r: getRecipe(id), a: analyze(getRecipe(id)), m: haveMatches(getRecipe(id)) })).filter(Boolean).map(({ r, a, m }) => {
-      return `<div class="card sugg">
-        <div class="sugg-h">${dishPic(r, 'sm')}<h3>${esc(r.title)}</h3></div>
-        <p class="muted">${esc(r.why)}</p>
-        <div class="chips">${recipeChips(r, a)}</div>
-        ${m.length ? `<p class="have">✓ Har hemma: ${esc(m.join(', '))}</p>` : ''}
+      const [name, sub] = splitTitle(r.title);
+      return `<article class="card sugg">
+        <div class="sugg-h">${dishPic(r, 'sm')}<div><h2>${esc(name)}</h2>${sub ? `<p class="muted">${esc(sub)}</p>` : ''}<p>${metaLine(r, a)}</p></div></div>
+        ${r.why ? `<p>${esc(r.why)}</p>` : ''}
+        ${m.length ? `<p class="have">Ni har hemma: ${esc(m.join(', ').toLowerCase())}</p>` : ''}
         <div class="btns">
-          <button class="btn primary" data-ok="${esc(r.id)}">Godkänn för ${dayName(SG.d).toLowerCase()}</button>
-          <a class="btn ghost" href="#/r/${encodeURIComponent(r.id)}?d=${SG.d}&preview=1">Visa</a>
-          <button class="btn ghost" data-next="${esc(r.id)}" title="Annat förslag">↻</button>
+          <button class="btn primary" data-ok="${esc(r.id)}">Välj</button>
+          <a class="btn" href="#/r/${encodeURIComponent(r.id)}?d=${SG.d}&preview=1">Se recept</a>
+          <button class="ico" data-next="${esc(r.id)}" aria-label="Byt ut förslaget">${icon('swap')}</button>
         </div>
-      </div>`;
+      </article>`;
     }).join('');
     app().innerHTML = `
-      <a class="back" href="#/vecka">‹ Veckan</a>
-      <h1>Förslag för ${dayName(SG.d).toLowerCase()}</h1>
+      <div class="pg-head"><a class="iconbtn" href="#/vecka" aria-label="Tillbaka till veckan">${icon('prev')}</a><h1>${dayName(SG.d)}</h1></div>
       <div class="card filters">
-        <label>Dag <select id="sg-d">${days.map((x) => `<option value="${x}" ${x === SG.d ? 'selected' : ''}>${dayName(x)} ${shortDate(x)}${S.plan[x] ? ' ●' : ''}</option>`).join('')}</select></label>
+        <label>Dag <select id="sg-d">${days.map((x) => `<option value="${x}" ${x === SG.d ? 'selected' : ''}>${dayName(x)} ${shortDate(x)}${S.plan[x] ? ' (planerad)' : ''}</option>`).join('')}</select></label>
         <label class="wide">Vad har du hemma? <input id="sg-h" placeholder="t.ex. kyckling, broccoli, paprika" value="${esc(SG.have)}"></label>
         <details class="morefilt"${SG.maxTime !== 40 || SG.group || SG.lyx ? ' open' : ''}><summary>Fler filter</summary><div class="filters">
         <label>Max aktiv tid <select id="sg-t">${[15, 20, 30, 40, 90].map((t) => `<option value="${t}" ${t === SG.maxTime ? 'selected' : ''}>${t === 90 ? 'Ingen gräns' : t + ' min'}</option>`).join('')}</select></label>
@@ -506,8 +507,8 @@
         </div></details>
       </div>
       ${cards || `<div class="card empty-state"><p>Inget recept matchar filtren.</p><p><a href="#/bygg">Bygg ett eget i mallbyggaren</a></p></div>`}
-      ${cand.length > 3 ? `<button class="btn ghost full" id="sg-all">↻ Tre nya förslag</button>` : ''}
-      <p class="center small"><a href="#/bygg">+ Bygg eget enligt mallen</a> · <a href="#/mer#claude">Be Claude om ett nytt</a></p>`;
+      ${cand.length > 3 ? `<button class="btn full big" id="sg-all">Tre nya förslag</button>` : ''}
+      <p class="center small"><a href="#/bygg">Bygg ett eget recept</a></p>`;
     const refilter = () => { SG.seen = new Set(); pickSuggestions(); route(); };
     $('#sg-d').onchange = (e) => go(`#/forslag?d=${e.target.value}`);
     $('#sg-t').onchange = (e) => { SG.maxTime = +e.target.value; refilter(); };
@@ -540,14 +541,12 @@
     const show = rs.filter(({ r }) => (!LIST_G || kindOf(r) === LIST_G) &&
       (!t || r.title.toLowerCase().includes(t) || r.lines.some((l) => ing(l.id).name.toLowerCase().includes(t)) || (r.tags || []).some((x) => x.includes(t))));
     app().innerHTML = `
-      <div class="head-row"><h1>Recept</h1><a class="btn primary" href="#/bygg">+ Nytt</a></div>
-      <input class="search" id="lq" placeholder="Sök recept, ingrediens eller tagg" value="${esc(LIST_Q)}">
-      <div class="seg">${['', ...KINDS].filter((k) => !k || rs.some(({ r }) => kindOf(r) === k)).map((k) => `<button data-g="${k}" class="${k === LIST_G ? 'on' : ''}">${k ? KIND[k][1] : 'Alla'}</button>`).join('')}</div>
-      <div class="list">${show.map(({ r, a }) => `<a class="card item" href="#/r/${encodeURIComponent(r.id)}">
-        ${dishPic(r, 'sm')}
-        <div><b>${esc(r.title)}</b>${r.seed ? '' : '<span class="muted small">eget recept</span>'}
-        <div class="chips">${recipeChips(r, a)}</div></div></a>`).join('') || '<p class="muted">Inga träffar.</p>'}</div>
-      <p class="muted small center">${rs.length} recept</p>`;
+      <div class="pg-head"><h1>Recept</h1><a class="iconbtn" href="#/bygg" aria-label="Nytt recept">${icon('plus')}</a></div>
+      <input class="search" id="lq" type="search" placeholder="Sök rätt, ingrediens eller tagg" aria-label="Sök recept" value="${esc(LIST_Q)}">
+      ${seg(['', ...KINDS].filter((k) => !k || rs.some(({ r }) => kindOf(r) === k)).map((k) => [k, k ? KIND[k] : 'Alla', k === LIST_G]), 'g')}
+      <div class="grid">${show.map(({ r, a }) => { const [name, sub] = splitTitle(r.title); return `<a href="#/r/${encodeURIComponent(r.id)}">${dishPic(r, 'lg')}<b>${esc(name)}</b>${sub ? `<span class="gs">${esc(sub)}</span>` : ''}${metaLine(r, a)}${r.seed ? '' : '<span class="ml muted">Eget recept</span>'}</a>`; }).join('')}</div>
+      ${show.length ? `<p class="muted small center">${show.length === rs.length ? `${rs.length} recept` : `${show.length} av ${rs.length} recept`}</p>` : `<div class="card empty-state"><p>Inget recept matchar${LIST_Q ? ` "${esc(LIST_Q)}"` : ''}.</p><button class="btn" id="l-clear">Visa alla</button></div>`}`;
+    const lc = $('#l-clear'); if (lc) lc.onclick = () => { LIST_Q = ''; LIST_G = ''; viewList(); };
     const lq = $('#lq'); lq.oninput = (e) => { LIST_Q = e.target.value; const pos = lq.selectionStart; viewList(); const n = $('#lq'); n.focus(); n.setSelectionRange(pos, pos); };
     $$('.seg button', app()).forEach((b) => b.onclick = () => { LIST_G = b.dataset.g; viewList(); });
   }
@@ -620,17 +619,17 @@
         </details>
       </section>
 
-      <section class="card">
+      ${r.steps.length || r.temp ? `<section class="card">
         <h2>Gör så här</h2>
         <ol class="steps">${r.steps.map((s) => `<li><p>${esc(s.t)}</p>${hint(s)}</li>`).join('')}</ol>
         ${tempBox(r)}
-      </section>
+      </section>` : `<section class="card empty-state"><p>Receptet saknar steg.</p><a class="btn" href="#/bygg/${encodeURIComponent(r.id)}">Lägg till steg</a></section>`}
 
-      <section class="card tips">
-        <p><b>Matlåda${r.boxOk === false ? ', passar dåligt' : ''}</b> ${esc(r.box || '–')}</p>
+      ${r.box || r.double || r.upgrade ? `<section class="card tips">
+        ${r.box ? `<p><b>Matlåda${r.boxOk === false ? ', passar dåligt' : ''}</b> ${esc(r.box)}</p>` : ''}
         ${r.double ? `<p><b>Laga dubbelt</b> ${esc(r.double)}</p>` : ''}
         ${r.upgrade ? `<p><b>Vardagslyx</b> ${esc(r.upgrade)}</p>` : ''}
-      </section>
+      </section>` : ''}
 
       <details class="card fold">
         <summary>${badge(a.level)} Mallcheck <span class="muted small">${issues ? `${issues} att titta på` : 'följer mallen'}</span></summary>
@@ -682,7 +681,7 @@
     L.push('', `## Ingredienser (${hhText(VHH)})`);
     r.lines.forEach((l) => L.push(`- ${amountText(l.id, l.g * P)} ${ing(l.id).name}${l.role === 'fat' ? ` [fettkälla ${fmt((l.g / (ing(l.id).fu || 15)) * P, 1)} ×]` : ''}${l.note ? ' – ' + l.note : ''}`));
     if (r.kid) L.push('', '## Till Viggo', `- ${ing(r.kid.id).name} ${amountText(r.kid.id, r.kid.child)} – lagas separat. ${r.kid.how}`);
-    L.push('', '## Gör så här'); r.steps.forEach((s, i) => L.push(`${i + 1}. ${s.t}${s.smart ? ` (⚡ Passa på: ${s.smart})` : ''}${s.wait ? ` (⏳ ${s.wait})` : ''}`));
+    L.push('', '## Gör så här'); r.steps.forEach((s, i) => L.push(`${i + 1}. ${s.t}${s.smart ? ` (Passa på: ${s.smart})` : ''}${s.wait ? ` (${s.wait})` : ''}`));
     if (r.temp) L.push(`Kärntemp: ${r.temp}`);
     L.push('', '## Matlåda', r.box || '–');
     if (r.upgrade) L.push('', `## Vardagslyx-växeln`, r.upgrade);
@@ -861,14 +860,13 @@
             <input type="number" inputmode="decimal" min="0" step="any" value="${l.g}" data-f="g" aria-label="gram per portion"> <span class="muted">g</span>
             ${role === 'main' || role === 'side' ? `<label class="mini-check"><input type="checkbox" data-f="raw" ${l.raw ? 'checked' : ''}>rå</label>` : ''}
             <input class="bnote" placeholder="anteckning" value="${esc(l.note || '')}" data-f="note">
-            <button class="btn sm ghost" data-del="${ix}" aria-label="ta bort">✕</button>
+            <button class="ico" data-del="${ix}" aria-label="Ta bort ${esc(ing(l.id).name)}">${icon('close')}</button>
           </div>`).join('')}</div>
-        <div class="picker"><input placeholder="+ Lägg till ${ROLE_NAME[role].toLowerCase()}…" data-pick="${role}"><div class="pick-res"></div></div>
+        <div class="picker"><input placeholder="Lägg till ${ROLE_NAME[role].toLowerCase()}…" data-pick="${role}"><div class="pick-res"></div></div>
       </section>`;
     const kidOpts = allIng().filter((i) => i.kid).map((i) => `<option value="${i.id}" ${D.kid.id === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('');
     app().innerHTML = `
-      <a class="back" href="${id ? '#/r/' + encodeURIComponent(id) : '#/recept'}">‹ Avbryt</a>
-      <h1>${id ? 'Redigera recept' : 'Mallbyggaren'}</h1>
+      <div class="pg-head"><a class="iconbtn" href="${id ? '#/r/' + encodeURIComponent(id) : '#/recept'}" aria-label="Avbryt">${icon('close')}</a><h1>${id ? 'Redigera' : 'Nytt recept'}</h1></div>
       <p class="muted small">Alla mängder i gram per <b>en vuxenportion</b> enligt mallen. Appen skalar till hushållet.</p>
       <div class="card sticky" id="bcheck"></div>
       <section class="card">
@@ -905,7 +903,7 @@
       <section class="card">
         <label class="wide">Matlåda – hur den håller, värms, packas <textarea id="b-box" rows="2">${esc(D.box || '')}</textarea></label>
         <label class="check"><input type="checkbox" id="b-boxok" ${D.boxOk !== false ? 'checked' : ''}> Funkar som matlåda</label>
-        <label class="wide">✨ Vardagslyx-växeln <input id="b-upgrade" value="${esc(D.upgrade || '')}"></label>
+        <label class="wide">Vardagslyx <input id="b-upgrade" value="${esc(D.upgrade || '')}"></label>
         <label class="wide">Alternativ / byte (valfritt) <input id="b-mage" value="${esc(D.mageSwap || '')}"></label>
         <label class="wide">Mejerifritt alternativ <input id="b-dairy" value="${esc(D.dairyAlt || '')}"></label>
       </section>
@@ -960,7 +958,7 @@
   function rerender() { const y = window.scrollY; viewBuilder([DRAFT_SRC]); window.scrollTo(0, y); }
   function renderCheck() {
     const a = analyze(Object.assign({ title: '' }, DRAFT));
-    $('#bcheck').innerHTML = `<div class="bc-head">${badge(a.level)} <b>Mallcheck</b> <span class="muted">${Math.round(a.n[0])} kcal · mättat ${fmt(a.n[4])} g</span></div>
+    $('#bcheck').innerHTML = `<div class="bc-head">${dishPic(DRAFT.lines.length ? Object.assign({}, DRAFT, { id: DRAFT.id || 'ny' }) : null, 'sm')}${badge(a.level)} <b>Mallcheck</b> <span class="muted">${Math.round(a.n[0])} kcal · mättat ${fmt(a.n[4])} g</span></div>
       <table class="check small">${a.rows.map((x) => `<tr><td>${badge(x.s)}</td><th>${x.k}</th><td>${x.v}</td></tr>`).join('')}</table>
       ${a.notes.length ? `<ul class="notes small">${a.notes.map(([s, t]) => `<li class="n-${s}">${badge(s)} ${esc(t)}</li>`).join('')}</ul>` : ''}`;
   }
@@ -1002,48 +1000,46 @@
       if (m === 'lunch') recentBoxes.forEach((r) => sugg.push(`<button class="chip-btn hl" data-addr="${esc(r.id)}" data-m="lunch">Matlåda: ${esc(r.title)}</button>`));
       (PLATE_PRESETS[m] || []).forEach((ps, k) => {
         const s = ps.items.reduce((acc, [id, g]) => acc + addN(N0(), id, g)[4], 0);
-        sugg.push(`<button class="chip-btn${ps.fav ? ' hl' : ''}" data-preset="${k}" data-m="${m}">${ps.fav ? '★ ' : ''}${esc(ps.name)} <span class="muted">${fmt(s)} g</span></button>`);
+        sugg.push(`<button class="chip-btn${ps.fav ? ' hl' : ''}" data-preset="${k}" data-m="${m}">${esc(ps.name)} <span class="muted">${fmt(s)} g</span></button>`);
       });
       return `<details class="card meal" data-meal="${m}" ${PL_OPEN.has(m) ? 'open' : ''}>
-        <summary class="meal-h"><h2>${MEAL_NAME[m]}</h2><span class="muted small">${c.items.length ? `${fmt(c.n[4])} g mättat · ${fmt(c.fu, 1)} fettkällor` : 'tomt'}</span></summary>
-        ${c.items.length ? `<div class="pitems">${c.items.map((x) => `<div class="pitem">
-          <span class="pn">${x.it.r ? `<a href="#/r/${encodeURIComponent(x.it.r)}">${esc(x.name)}</a>` : esc(x.name)}</span>
+        <summary class="meal-h"><h2>${MEAL_NAME[m]}</h2><span class="muted small">${c.items.length ? `${fmt(c.n[4])} g mättat, ${fmt(c.fu, 1)} fettkällor` : 'tomt'}</span></summary>
+        ${c.items.length ? `<div class="pitems">${c.items.map((x) => `<div class="pitem">${x.recipe ? dishPic(x.recipe, 'sm') : ''}
+          <span class="pn">${x.it.r ? `<a href="#/r/${encodeURIComponent(x.it.r)}">${esc(splitTitle(x.name)[0])}</a>` : esc(x.name)}</span>
           ${x.it.r ? `<span class="pq">${stepperPortion(m, x.ix, x.it.f)}</span>` : `<span class="pq"><input type="number" inputmode="numeric" value="${x.it.g}" data-m="${m}" data-ix="${x.ix}"> g</span>`}
           <span class="ps">${fmt(x.n[4])} g</span>
-          <button class="btn sm ghost" data-rm="${x.ix}" data-m="${m}" aria-label="ta bort">✕</button></div>`).join('')}</div>` : `<p class="muted small">Tomt.</p>`}
+          <button class="ico" data-rm="${x.ix}" data-m="${m}" aria-label="Ta bort ${esc(x.name)}">${icon('close')}</button></div>`).join('')}</div>` : `<p class="muted small">Tomt.</p>`}
         <details ${c.items.length ? '' : 'open'}><summary>Färdiga förslag</summary><p class="muted small">Mättat fett per portion. Tryck för att lägga upp det på tallriken.</p><div class="sugg-chips">${sugg.join('')}</div></details>
       </details>`;
     };
 
     app().innerHTML = `
-      <div class="head-row">
-        <a class="btn ghost" href="#/tallrik?d=${addDays(day, -1)}">‹</a>
-        <h1>${day === today() ? 'Bygg din tallrik' : `${dayName(day)} ${shortDate(day)}`}</h1>
-        <a class="btn ghost" href="#/tallrik?d=${addDays(day, 1)}">›</a>
-      </div>
-      ${day !== today() ? `<p class="center"><a href="#/tallrik">Till idag</a></p>` : ''}
+      <div class="pg-head"><h1>${day === today() ? 'Tallrik' : dayName(day)}</h1>
+        <a class="iconbtn" href="#/tallrik?d=${addDays(day, -1)}" aria-label="Föregående dag">${icon('prev')}</a>
+        <a class="iconbtn" href="#/tallrik?d=${addDays(day, 1)}" aria-label="Nästa dag">${icon('next')}</a></div>
+      <p class="wk-sub">${day === today() ? `Idag, ${shortDate(day)}` : `${shortDate(day)}. <a href="#/tallrik">Till idag</a>`}</p>
       <section class="card summary">
-        <h2>Mättat fett i dag</h2>
-        <div class="big ${over ? 'bad' : ''}"><b>${fmt(sat)}</b> / ${p.satBudget} g</div>
+        <h2>Mättat fett</h2>
+        <div class="big ${over ? 'bad' : ''}"><b>${fmt(sat)}</b> av ${p.satBudget} g</div>
         <div class="bar"><div style="width:${Math.min(100, (sat / p.satBudget) * 100)}%" class="${over ? 'red' : sat > p.satBudget * 0.8 ? 'amber' : ''}"></div></div>
-        <p class="${over ? 'bad' : 'good'}">${over ? `Över budget med ${fmt(sat - p.satBudget)} g` : `Inom budget – ${fmt(p.satBudget - sat)} g kvar`}</p>
+        <p class="${over ? 'bad' : 'good'}">${over ? `${fmt(sat - p.satBudget)} g över dagens gräns` : `${fmt(p.satBudget - sat)} g kvar i dag`}</p>
         <div class="split">${MEALS.map((m) => `<span>${MEAL_NAME[m]} <b>${fmt(meal[m].n[4])}</b> g</span>`).join('')}</div>
         <div class="kpis">
           <div class="${tot.n[5] > p.cholGoal ? 'bad' : ''}"><span>Kolesterol</span><b>${Math.round(tot.n[5])} mg</b><small>mål under ${p.cholGoal} mg</small></div>
           <div class="${tot.n[6] >= p.bgGoal ? 'good' : ''}"><span>Betaglukan</span><b>${fmt(tot.n[6])} g</b><small>mål minst ${p.bgGoal} g</small></div>
         </div>
-        <p class="muted small macroline">${Math.round(tot.n[0])} kcal · protein ${fmt(tot.n[1], 0)} g · fett ${fmt(tot.n[2], 0)} g · kolhydrat ${fmt(tot.n[3], 0)} g</p>
+        <p class="muted small macroline">${Math.round(tot.n[0])} kcal, protein ${fmt(tot.n[1], 0)} g, fett ${fmt(tot.n[2], 0)} g, kolhydrat ${fmt(tot.n[3], 0)} g</p>
       </section>
-      ${isEmpty && day !== today() && S.plates[addDays(day, -1)] ? `<button class="btn ghost full" id="copy-prev">Kopiera gårdagens tallrik</button>` : ''}
+      ${isEmpty && day !== today() && S.plates[addDays(day, -1)] ? `<button class="btn full" id="copy-prev">Kopiera gårdagens tallrik</button>` : ''}
       ${MEALS.map(mealHtml).join('')}
       <section class="card">
         <h2>Lägg till ingrediens</h2>
-        <div class="seg">${MEALS.map((m) => `<button data-pm="${m}" class="${m === PL_MEAL ? 'on' : ''}">${MEAL_NAME[m]}</button>`).join('')}</div>
-        <input class="search" id="pq" placeholder="Sök" value="${esc(PL_Q)}">
+        ${seg(MEALS.map((m) => [m, MEAL_NAME[m], m === PL_MEAL]), 'pm')}
+        <input class="search" id="pq" type="search" placeholder="Sök ingrediens" aria-label="Sök ingrediens" value="${esc(PL_Q)}">
         <div class="pres" id="pres"></div>
         <details><summary>Lägg till recept från banken</summary><div class="sugg-chips">${allRecipes().map((r) => `<button class="chip-btn" data-addr="${esc(r.id)}" data-m="__sel">${esc(r.title)}</button>`).join('')}</div></details>
       </section>
-      <details class="fold small"><summary>Om värdena</summary><p class="muted small">Alla värden är grova uppskattningar per 100 g från vanliga svenska livsmedel och ordinarie priser. Budgeten på ${p.satBudget} g mättat fett motsvarar ca 7 % av energin vid 2 500 kcal. Fettkällor räknas enligt måltidsmallen (t.ex. 15 g olja, 20 g nötter eller 60 g avokado = 1). Ägg räknas som 55 g per styck. Recept räknas som en vuxen mallportion. Det du lägger upp sparas bara i den här webbläsaren – exportera under Mer för att flytta.</p></details>`;
+      <details class="fold small"><summary>Om värdena</summary><p class="muted small">Alla värden är grova uppskattningar per 100 g från vanliga svenska livsmedel och ordinarie priser. Budgeten på ${p.satBudget} g mättat fett motsvarar ca 7 % av energin vid 2 500 kcal. Fettkällor räknas enligt måltidsmallen (t.ex. 15 g olja, 20 g nötter eller 60 g avokado = 1). Ägg räknas som 55 g per styck. Recept räknas som en vuxen mallportion. Det du lägger upp sparas bara i den här webbläsaren – exportera under Inställningar för att flytta.</p></details>`;
 
     $$('details.meal', app()).forEach((d) => d.addEventListener('toggle', () => { if (d.open) PL_OPEN.add(d.dataset.meal); else PL_OPEN.delete(d.dataset.meal); }));
     const rer = () => { const y = window.scrollY; viewPlate(_, q); window.scrollTo(0, y); };
@@ -1059,23 +1055,23 @@
       PL_Q = pq.value; const t = PL_Q.trim().toLowerCase();
       if (!t) { pres.innerHTML = ''; return; }
       const list = allIng().filter((i) => i.name.toLowerCase().includes(t)).slice(0, 10);
-      pres.innerHTML = list.map((i) => { const g = i.pg || i.fu || (i.pcs && i.pcs < 200 ? i.pcs : 100); return `<button class="pres-i" data-i="${i.id}" data-g="${g}"><span>${esc(i.name)}</span><span class="muted small">${g} g · ${fmt(addN(N0(), i.id, g)[4])} g mättat</span></button>`; }).join('') +
+      pres.innerHTML = list.map((i) => { const g = i.pg || i.fu || (i.pcs && i.pcs < 200 ? i.pcs : 100); return `<button class="pres-i" data-i="${i.id}" data-g="${g}"><span>${esc(i.name)}</span><span class="muted small">${g} g, ${fmt(addN(N0(), i.id, g)[4])} g mättat</span></button>`; }).join('') +
         (list.length ? '' : `<p class="muted small">Hittar inget. <a href="#/mer#ing">Lägg till egen ingrediens</a></p>`);
-      $$('.pres-i', pres).forEach((b) => b.onclick = () => { PL_OPEN.add(PL_MEAL); pl[PL_MEAL].push({ i: b.dataset.i, g: +b.dataset.g }); PL_Q = ''; save(); rer(); toast(`${ing(b.dataset.i).name} → ${MEAL_NAME[PL_MEAL].toLowerCase()}`); });
+      $$('.pres-i', pres).forEach((b) => b.onclick = () => { PL_OPEN.add(PL_MEAL); pl[PL_MEAL].push({ i: b.dataset.i, g: +b.dataset.g }); PL_Q = ''; save(); rer(); toast(`${ing(b.dataset.i).name} tillagd till ${MEAL_NAME[PL_MEAL].toLowerCase()}`); });
     };
     pq.oninput = search; search();
   }
   const stepperPortion = (m, ix, f) => `<span class="stepper pstep"><button data-d="-0.25" data-m="${m}" data-ix="${ix}">−</button><b>${fmt(f, 2)} port</b><button data-d="0.25" data-m="${m}" data-ix="${ix}">+</button></span>`;
 
   /* ================= Inköpslista ================= */
-  const AISLES = [['Frukt & grönt', '🥬'], ['Bröd', '🍞'], ['Kött & fisk', '🥩'], ['Mejeri & ägg', '🧀'], ['Skafferi', '🫙'], ['Frys', '🧊'], ['Övrigt', '🛒']];
+  const AISLES = ['Frukt & grönt', 'Bröd', 'Kött & fisk', 'Mejeri & ägg', 'Skafferi', 'Frys', 'Övrigt'];
   /* I butiken köper man hela förpackningar: avrunda uppåt till hela styck, annars vikt. */
   function shopAmount(id, g) {
     const i = ing(id); const r = roundG(g);
     if (i.pcs) { const n = Math.max(1, Math.ceil(g / i.pcs - 0.15)); return `${n} ${n > 1 ? PLURAL[i.pcsN] || i.pcsN || 'st' : i.pcsN || 'st'}`; }
     return r >= 1000 ? `${fmt(r / 1000, 2)} kg` : `${r} g`;
   }
-  const aisleOf = (id) => (AISLES.some(([a]) => a === ing(id).a) ? ing(id).a : 'Övrigt');
+  const aisleOf = (id) => (AISLES.includes(ing(id).a) ? ing(id).a : 'Övrigt');
   function viewShop(_, q) {
     const off = +(q.get('w') || 0); const days = weekDays(off); const wk = days[0];
     const hh = S.profile.hh; const P = portions(hh);
@@ -1096,35 +1092,42 @@
     const home = Object.keys(tot).filter(atHome).sort(byName);
     const perRecipe = S.profile.shopSort === 'recept';
     const left = buy.filter((id) => !checked[id]).length + extra.filter((x) => !x.done).length;
-    const row = (id, g, badges) => `<li class="${checked[id] ? 'done' : ''}" data-id="${id}"><button class="ck" role="checkbox" aria-checked="${!!checked[id]}" aria-label="${esc(ing(id).name)}"></button><span class="nm">${esc(ing(id).name)}</span><span class="amt">${shopAmount(id, g)}</span>${badges ? `<span class="rb">${by[id].map((r) => `<i class="k-${kindOf(r)}" title="${esc(r.title)}">${emojiOf(r)}</i>`).join('')}</span>` : ''}<button class="pan" data-pan="${id}" title="Har alltid hemma" aria-label="Har alltid hemma: ${esc(ing(id).name)}">⌂</button></li>`;
+    const total = buy.length + extra.length;
+    const short = (r) => { const t = splitTitle(r.title)[0]; return t.length > 22 ? t.split(' ').pop() : t; };
+    const ck = (on, label) => `<button class="ck" role="checkbox" aria-checked="${!!on}" aria-label="${esc(label)}"></button>`;
+    const row = (id, g, from) => `<li class="${checked[id] ? 'done' : ''}" data-id="${id}">${ck(checked[id], ing(id).name)}<span class="nm"><b>${esc(ing(id).name)}</b>${from ? `<small>${esc(by[id].map(short).join(', '))}</small>` : ''}</span><span class="amt">${shopAmount(id, g)}</span><button class="ico" data-pan="${id}" aria-label="Har alltid hemma: ${esc(ing(id).name)}">${icon('home')}</button></li>`;
+    /* Det som ligger i vagnen sjunker till botten av sin grupp. */
+    const group = (head, sub, ids, rowOf) => { const k = ids.filter((id) => !checked[id]).length; const sorted = [...ids].sort((a, b) => !!checked[a] - !!checked[b]);
+      return `<section class="card shop-g"><div class="shop-h">${head}<span>${k ? `${k} kvar` : 'Klart'}</span></div>${sub}<ul class="shop">${sorted.map(rowOf).join('')}</ul></section>`; };
     const sections = perRecipe
-      ? meals.map(({ d, r, items }) => { const ls = items.filter(([id]) => !atHome(id)); return ls.length ? `<h2 class="aisle">${emojiOf(r)} ${WD[wdIdx(d)]} · ${esc(r.title)}</h2><ul class="shop card">${ls.map(([id, g]) => row(id, g, false)).join('')}</ul>` : ''; }).join('')
-      : AISLES.map(([a, e]) => { const ids = buy.filter((id) => aisleOf(id) === a); return ids.length ? `<h2 class="aisle">${e} ${a}</h2><ul class="shop card">${ids.map((id) => row(id, tot[id], true)).join('')}</ul>` : ''; }).join('');
+      ? meals.map(({ d, r, items }) => { const g = {}; items.forEach(([id, x]) => { if (!atHome(id)) g[id] = (g[id] || 0) + x; }); const ids = Object.keys(g); return ids.length ? group(`${dishPic(r, 'sm')}<h2>${esc(splitTitle(r.title)[0])}<small>${dayName(d)}</small></h2>`, '', ids, (id) => row(id, g[id], false)) : ''; }).join('')
+      : AISLES.map((a) => { const ids = buy.filter((id) => aisleOf(id) === a); return ids.length ? group(`<h2>${a}</h2>`, '', ids, (id) => row(id, tot[id], true)) : ''; }).join('');
     const wkName = off === 0 ? 'Den här veckan' : off === 1 ? 'Nästa vecka' : `Vecka ${isoWeek(wk)}`;
     app().innerHTML = `
-      <div class="shop-head">
-        <div><h1>Inköpslista</h1><p class="muted small">${meals.length} ${meals.length === 1 ? 'middag' : 'middagar'} · ${hhShort(hh)} · ${perRecipe ? 'per recept' : 'per avdelning'}</p></div>
-        <div class="shop-tools"><button class="iconbtn" id="sort" title="Byt sortering" aria-label="Byt sortering">≡</button><button class="iconbtn" id="share" title="Dela listan" aria-label="Dela listan">⇪</button></div>
-      </div>
+      <div class="pg-head"><h1>Inköp</h1>
+        <button class="iconbtn" id="sort" aria-label="${perRecipe ? 'Sortera per avdelning' : 'Sortera per recept'}">${icon('sort')}</button>
+        <button class="iconbtn" id="share" aria-label="Dela listan">${icon('share')}</button></div>
+      <p class="wk-sub">${meals.length} ${meals.length === 1 ? 'middag' : 'middagar'}${total ? `. ${total - left} av ${total} i vagnen` : ''}.</p>
+      ${total ? `<div class="bar prog"><div style="width:${100 * (total - left) / total}%"></div></div>` : ''}
       <div class="seg"><a href="#/inkop?w=0" class="${off === 0 ? 'on' : ''}">Den här veckan</a><a href="#/inkop?w=1" class="${off === 1 ? 'on' : ''}">Nästa vecka</a>${off !== 0 && off !== 1 ? `<a class="on">${wkName}</a>` : ''}</div>
-      ${meals.length ? '' : `<div class="card empty-state"><p>Inga middagar planerade ${wkName.toLowerCase()}.</p><p><a href="#/vecka?w=${off}">Planera veckan</a></p></div>`}
+      ${meals.length ? '' : `<div class="card empty-state"><p>Inga middagar är planerade ${off === 0 || off === 1 ? wkName.toLowerCase() : 'den veckan'}.</p><a class="btn primary" href="#/vecka?w=${off}">Planera veckan</a></div>`}
       ${sections}
-      <h2 class="aisle">✏️ Eget</h2>
-      ${extra.length ? `<ul class="shop card">${extra.map((x, ix) => `<li class="${x.done ? 'done' : ''}" data-ex="${ix}"><button class="ck" role="checkbox" aria-checked="${!!x.done}" aria-label="${esc(x.t)}"></button><span class="nm">${esc(x.t)}</span><button class="pan" data-exrm="${ix}" aria-label="Ta bort ${esc(x.t)}">✕</button></li>`).join('')}</ul>` : ''}
-      <form class="addrow" id="add"><input id="add-t" placeholder="Lägg till egen vara, t.ex. mjölk" autocomplete="off"><button class="btn">Lägg till</button></form>
-      ${home.length ? `<details class="card fold" id="home"><summary>🧺 Finns hemma · ${home.length}</summary><p class="muted small">Det här behövs i veckans recept men ligger i skafferiet, så det hamnar inte på listan.</p><ul class="shop">${home.map((id) => `<li class="homerow"><span class="nm">${esc(ing(id).name)}</span><span class="amt">${shopAmount(id, tot[id])}</span><button class="btn sm" data-need="${id}">Slut – köp</button><button class="pan" data-unpan="${id}" title="Ta bort ur skafferiet" aria-label="Ta bort ur skafferiet">✕</button></li>`).join('')}</ul></details>` : ''}
-      ${meals.length ? `<p class="muted small center">Tryck på en vara när den ligger i vagnen. ⌂ = har alltid hemma (flyttas till skafferiet).</p>` : ''}
-      ${left ? `<div style="margin-top:14px"><button class="btn primary full big" id="share2">⇪ Dela ${left} varor</button></div>` : ''}`;
+      <section class="card shop-g"><div class="shop-h"><h2>Eget</h2></div>
+        ${extra.length ? `<ul class="shop">${extra.map((x, ix) => `<li class="${x.done ? 'done' : ''}" data-ex="${ix}">${ck(x.done, x.t)}<span class="nm"><b>${esc(x.t)}</b></span><button class="ico" data-exrm="${ix}" aria-label="Ta bort ${esc(x.t)}">${icon('close')}</button></li>`).join('')}</ul>` : ''}
+        <form class="addrow" id="add"><input id="add-t" placeholder="Till exempel mjölk" aria-label="Egen vara" autocomplete="off"><button class="btn">Lägg till</button></form></section>
+      ${home.length ? `<details class="card fold" id="home"><summary>Finns hemma <span class="muted small">${home.length} varor</span></summary><p class="muted small">Behövs i veckans recept men finns redan hemma, så det är inte med på listan.</p><ul class="shop">${home.map((id) => `<li class="homerow"><span class="nm"><b>${esc(ing(id).name)}</b><small>${shopAmount(id, tot[id])}</small></span><button class="btn sm" data-need="${id}">Köp</button><button class="ico" data-unpan="${id}" aria-label="Har inte alltid hemma: ${esc(ing(id).name)}">${icon('close')}</button></li>`).join('')}</ul></details>` : ''}
+      ${meals.length ? `<p class="muted small center">Husknappen betyder "har alltid hemma" och tar bort varan från listan.</p>` : ''}
+      ${left ? `<button class="btn full big" id="share2">Dela ${left} ${left === 1 ? 'vara' : 'varor'}</button>` : ''}`;
     const rer = () => { save(); const y = window.scrollY; const open = ($('#home') || {}).open; viewShop(_, q); window.scrollTo(0, y); if (open && $('#home')) $('#home').open = true; };
     $$('li[data-id]', app()).forEach((li) => li.onclick = () => { const id = li.dataset.id; if (checked[id]) delete checked[id]; else checked[id] = true; rer(); });
-    $$('[data-pan]', app()).forEach((b) => b.onclick = (e) => { e.stopPropagation(); const id = b.dataset.pan; if (!S.pantry.includes(id)) S.pantry.push(id); delete need[id]; toast(`${ing(id).name} → Finns hemma`); rer(); });
+    $$('[data-pan]', app()).forEach((b) => b.onclick = (e) => { e.stopPropagation(); const id = b.dataset.pan; if (!S.pantry.includes(id)) S.pantry.push(id); delete need[id]; toast(`${ing(id).name} finns hemma`); rer(); });
     $$('[data-need]', app()).forEach((b) => b.onclick = () => { need[b.dataset.need] = true; rer(); });
     $$('[data-unpan]', app()).forEach((b) => b.onclick = () => { S.pantry = S.pantry.filter((x) => x !== b.dataset.unpan); rer(); });
     $$('li[data-ex]', app()).forEach((li) => li.onclick = () => { const x = extra[+li.dataset.ex]; x.done = !x.done; rer(); });
     $$('[data-exrm]', app()).forEach((b) => b.onclick = (e) => { e.stopPropagation(); extra.splice(+b.dataset.exrm, 1); rer(); });
     $('#add').onsubmit = (e) => { e.preventDefault(); const t = $('#add-t').value.trim(); if (!t) return; extra.push({ t }); rer(); $('#add-t').focus(); };
     $('#sort').onclick = () => { S.profile.shopSort = perRecipe ? 'avd' : 'recept'; rer(); };
-    const text = () => AISLES.map(([a]) => { const ids = buy.filter((id) => aisleOf(id) === a && !checked[id]); return ids.length ? `${a}\n` + ids.map((id) => `${ing(id).name} ${shopAmount(id, tot[id])}`).join('\n') : ''; })
+    const text = () => AISLES.map((a) => { const ids = buy.filter((id) => aisleOf(id) === a && !checked[id]); return ids.length ? `${a}\n` + ids.map((id) => `${ing(id).name} ${shopAmount(id, tot[id])}`).join('\n') : ''; })
       .concat(extra.some((x) => !x.done) ? 'Eget\n' + extra.filter((x) => !x.done).map((x) => x.t).join('\n') : '').filter(Boolean).join('\n\n');
     const share = () => {
       if (!left) return toast('Listan är tom');
@@ -1139,9 +1142,9 @@
     const p = S.profile;
     const list = (key, label, hint) => `<label class="wide">${label} <span class="muted small">${hint || 'en per rad'}</span><textarea data-list="${key}" rows="3">${esc(p[key].join('\n'))}</textarea></label>`;
     app().innerHTML = `
-      <h1>Inställningar</h1>
+      <div class="pg-head"><a class="iconbtn" href="#/vecka" aria-label="Tillbaka till veckan">${icon('prev')}</a><h1>Inställningar</h1></div>
       <section class="card">
-        <h2>Hushåll – standardskalning</h2>
+        <h2>Hushåll</h2>
         <div class="scaler">
           <label>Vuxna ${stepper('adults', p.hh.adults)}</label>
           <label>Matlådor ${stepper('boxes', p.hh.boxes)}</label>
@@ -1151,7 +1154,7 @@
       </section>
       <section class="card">
         <h2>Utseende</h2>
-        <div class="seg" style="margin:0">${[['auto', 'Följ telefonen'], ['light', 'Ljust'], ['dark', 'Mörkt']].map(([k, n]) => `<button data-theme-set="${k}" class="${(p.theme || 'auto') === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+        ${seg([['auto', 'Som telefonen'], ['light', 'Ljust'], ['dark', 'Mörkt']].map(([k, n]) => [k, n, (p.theme || 'auto') === k]), 'theme-set')}
       </section>
       <section class="card">
         <h2>Smakprofil</h2>
@@ -1164,7 +1167,7 @@
       </section>
       <section class="card">
         <h2>Mål</h2>
-        <label class="check"><input type="checkbox" id="ldl" ${p.ldl ? 'checked' : ''}> LDL-läge – vårdens råd om fett går före mallen</label>
+        <label class="check"><input type="checkbox" id="ldl" ${p.ldl ? 'checked' : ''}> LDL-läge: vårdens råd om fett går före mallen</label>
         <p class="muted small">Fettkällor graderas efter mättat fett per 1 × fettkälla: <span class="fatdot t-green"></span>≤ 2,5 g (olja, nötter, frön, avokado) · <span class="fatdot t-yellow"></span>≤ 5,5 g (ost, crème fraiche, yoghurt) · <span class="fatdot t-red"></span>mer (smör, grädde, kokos, ghee). Mängden fett följer fortfarande mallen.</p>
         <div class="row">
           <label>Mättat fett/middag max <input type="number" step="0.5" data-num="satDinner" value="${p.satDinner}"> g</label>
@@ -1176,13 +1179,13 @@
         </div>
       </section>
       <section class="card" id="claude">
-        <h2>Nytt recept med Claude</h2>
+        <h2>Importera recept</h2>
         <ol class="small">
           <li>Kopiera instruktionen och klistra in i Claude-projektet tillsammans med din önskan ("något med sej, 20 min").</li>
           <li>Godkänn förslaget i chatten och be om receptet som JSON.</li>
           <li>Klistra in svaret här nedan. Appen räknar mall, fett och makron själv.</li>
         </ol>
-        <button class="btn" id="cp-prompt">⧉ Kopiera instruktion till Claude</button>
+        <button class="btn" id="cp-prompt">Kopiera instruktion till Claude</button>
         <textarea id="imp-json" rows="5" placeholder='Klistra in Claudes JSON-svar här'></textarea>
         <button class="btn primary" id="imp-go">Importera recept</button>
       </section>
@@ -1197,15 +1200,15 @@
           <label>1 × fettkälla = <input type="number" id="ci-fu" placeholder="g"> g</label>
         </div>
         <button class="btn" id="ci-add">Spara ingrediens</button>
-        ${S.customIng.length ? `<ul class="plain small">${S.customIng.map((i) => `<li>${esc(i.name)} <button class="btn sm ghost" data-rmi="${i.id}">✕</button></li>`).join('')}</ul>` : ''}
+        ${S.customIng.length ? `<ul class="plain small">${S.customIng.map((i) => `<li>${esc(i.name)} <button class="btn sm ghost" data-rmi="${i.id}" aria-label="Ta bort ${esc(i.name)}">Ta bort</button></li>`).join('')}</ul>` : ''}
       </section>
       <section class="card">
-        <h2>Backup & flytta mellan enheter</h2>
+        <h2>Backup</h2>
         <p class="muted small">Allt sparas lokalt i den här webbläsaren. Exportera en fil och importera på mobilen/datorn för att flytta.</p>
-        <div class="btns"><button class="btn" id="exp">⇩ Exportera</button><label class="btn ghost">⇧ Importera<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
+        <div class="btns"><button class="btn" id="exp">Exportera</button><label class="btn">Importera<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
         <button class="btn ghost danger" id="reset">Nollställ allt</button>
       </section>
-      <p class="muted small center">Receptbank · byggd på måltidsmallen (RE:YOU)</p>`;
+      <p class="muted small center">Receptbank, byggd på måltidsmallen (RE:YOU)</p>`;
 
     $$('.stepper', app()).forEach((s) => $$('button', s).forEach((b) => b.onclick = () => { p.hh[s.dataset.key] = Math.max(0, p.hh[s.dataset.key] + +b.dataset.d); VHH = clone(p.hh); save(); const y = window.scrollY; viewMore(); window.scrollTo(0, y); }));
     $$('[data-list]', app()).forEach((t) => t.onchange = () => { p[t.dataset.list] = t.value.split('\n').map((x) => x.trim()).filter(Boolean); save(); toast('Sparat'); });
