@@ -131,7 +131,7 @@ ul.plain { padding-left: 18px; margin: 6px 0; }
 .wh-t { position: relative; flex: 1; width: calc(100% - 184px); padding: 0 0 14px 4px; }
 .wh-t p { margin: 4px 0 0; font-size: .94rem; line-height: 1.35; }
 .wh-t h2 { margin: 2px 0 0; font-size: 1.6rem; line-height: 1.08; overflow-wrap: break-word; hyphens: manual; }
-.wh-t h2.long { font-size: 1.36rem; }
+.wh-t h2.long { font-size: 1.26rem; }
 .wh-t .wh-m { margin-top: 10px; }
 .tonight { font-weight: 600; color: var(--brand); }
 .wh-b { position: relative; display: flex; gap: 10px; margin-bottom: 8px; }
