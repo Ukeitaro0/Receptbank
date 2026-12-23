@@ -61,7 +61,7 @@
     const t = S.profile.theme || 'auto';
     const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    const m = $('meta[name=theme-color]'); if (m) m.content = dark ? '#141311' : '#f1efe9';
+    const m = $('meta[name=theme-color]'); if (m) m.content = dark ? '#0e1626' : '#e8edf3';
   }
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* lagring saknas (t.ex. förhandsvisning) */ } };
@@ -154,6 +154,15 @@
   }
   const EMOJI = [[/burgare/, '🍔'], [/soppa/, '🍲'], [/wok/, '🥡'], [/curry|gryta/, '🍛'], [/räk/, '🦐'], [/sallad/, '🥗']];
   const emojiOf = (r) => r.emoji || (EMOJI.find(([re]) => re.test(r.title.toLowerCase())) || [])[1] || KIND[kindOf(r)][0];
+  const dishPic = (r, size) => window.drawPlate(r, size);
+  /* "Ugnslax med citron, rostad broccoli" → ["Ugnslax", "citron, rostad broccoli"] */
+  const splitTitle = (t) => { const m = /^(.+?) med (.+)$/i.exec(t); return m ? [m[1].replace(/\s*\([^)]*\)/g, ''), m[2]] : [t, '']; };
+  const ICON = {
+    prev: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="M9 5l7 7-7 7"/>',
+    set: '<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>',
+    swap: '<path d="M5 12a7 7 0 0 1 12-5l2 2M19 12a7 7 0 0 1-12 5l-2-2M19 5v4h-4M5 19v-4h4"/>'
+  };
+  const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
   const kindChip = (r) => { const k = kindOf(r); return chip(`${KIND[k][0]} ${KIND[k][1]}`, 'k-' + k); };
 
   function profileTokens() {
@@ -316,6 +325,12 @@
     const el = anchor && document.getElementById(anchor);
     if (el) el.scrollIntoView(); else window.scrollTo(0, 0);
   }
+  /* Sökknappen: rita om direkt i klicket, annars öppnar mobilen inte tangentbordet. */
+  $('#nav-search').onclick = (e) => {
+    e.preventDefault();
+    if (location.hash !== '#/recept') history.pushState(null, '', '#/recept');
+    LIST_G = ''; route(); const f = $('#lq'); if (f) f.focus();
+  };
   const go = (h) => { if (location.hash === h) route(); else location.hash = h; };
 
   /* ================= Vecka ================= */
@@ -323,55 +338,52 @@
   const WD = ['mån', 'tis', 'ons', 'tors', 'fre', 'lör', 'sön'];
   const planned = (d) => (S.plan[d] && !SPECIAL[S.plan[d]] && getRecipe(S.plan[d])) || null;
   let LAST_FILL = null;
+  let WEEK_SEL = null; // dagen som visas stort
   function viewWeek(_, q) {
     const off = +(q.get('w') || 0);
     const days = weekDays(off); const td = today();
-    const info = days.map((d) => { const r = planned(d); return { d, r, sp: SPECIAL[S.plan[d]], k: r && kindOf(r) }; });
+    const info = days.map((d) => ({ d, r: planned(d), sp: SPECIAL[S.plan[d]] }));
     const count = info.filter((x) => x.r).length;
     const free = info.filter((x) => !x.r && !x.sp && x.d >= td).length;
-    const strip = info.map(({ d, r, sp, k }) => `<button class="wd${d === td ? ' on' : ''}" data-go="d-${d}"><span>${WD[wdIdx(d)]}</span><b>${parseISO(d).getDate()}</b><i class="dot${r ? ' k-' + k : sp ? ' k-sp' : ''}"></i></button>`).join('');
-    const rows = info.map(({ d, r, sp, k }) => {
-      const isT = d === td;
-      const date = `<div class="day-d"><span>${WD[wdIdx(d)]}</span><b>${parseISO(d).getDate()}</b></div>`;
-      const tonight = isT ? '<span class="tonight">I kväll</span>' : '';
+    if (!days.includes(WEEK_SEL)) WEEK_SEL = days.includes(td) ? td : days[0];
+    const sel = info.find((x) => x.d === WEEK_SEL);
+    const rest = info.filter((x) => x.d !== WEEK_SEL && (off !== 0 || x.d >= td));
+    const dayLabel = (d) => `${WD[wdIdx(d)]} ${parseISO(d).getDate()}`;
+    const what = (x) => x.r ? splitTitle(x.r.title)[0] : x.sp ? x.sp[1] : 'inget planerat';
+    const strip = info.map((x) => `<button class="wd${x.d === WEEK_SEL ? ' on' : ''}${x.d === td ? ' today' : ''}" data-sel="${x.d}" aria-pressed="${x.d === WEEK_SEL}" aria-label="${esc(`${dayName(x.d)} ${parseISO(x.d).getDate()}: ${what(x)}`)}">${x.sp ? `<span class="plate-sp">${x.sp[0]}</span>` : dishPic(x.r, 'sm')}<span>${dayLabel(x.d)}</span></button>`).join('');
+    const rows = rest.map((x) => {
+      const { d, r, sp } = x;
       if (r) {
-        const a = analyze(r); const href = `#/r/${encodeURIComponent(r.id)}?d=${d}`;
-        const sat = S.profile.ldl ? ` · <span class="sat ${a.n[4] <= S.profile.satDinner ? 'good' : a.n[4] > S.profile.satDinner * 1.15 ? 'bad' : ''}">mättat ${fmt(a.n[4])} g</span>` : '';
-        return `<div class="day${isT ? ' today' : ''}" id="d-${d}">${date}
-          <a class="tile k-${k}" href="${href}" tabindex="-1" aria-hidden="true">${emojiOf(r)}</a>
-          <a class="day-r" href="${href}">${tonight}<b>${esc(r.title)}</b><span class="meta">${KIND[k][1]} · ${r.active} min${sat}${a.avoid.length ? ' · <span class="sat bad">undvik!</span>' : ''}</span></a>
-          <div class="day-a"><a class="x" href="#/forslag?d=${d}" title="Byt rätt" aria-label="Byt rätt">↻</a><button class="x" data-unplan="${d}" title="Ta bort" aria-label="Ta bort">✕</button></div>
-        </div>`;
+        const [name, sub] = splitTitle(r.title); const a = analyze(r);
+        const hi = S.profile.ldl && a.n[4] > S.profile.satDinner;
+        return `<li>${dishPic(r, 'sm')}<a class="wr" href="#/r/${encodeURIComponent(r.id)}?d=${d}"><b>${esc(name)}</b><span>${dayLabel(d)}, ${r.active} min${hi ? `, mättat ${fmt(a.n[4])} g` : ''}${a.avoid.length ? ', <em>innehåller något ni undviker</em>' : ''}</span>${sub ? `<span class="one">${esc(sub)}</span>` : ''}</a>
+          <a class="ico" href="#/forslag?d=${d}" aria-label="Byt rätt ${dayLabel(d)}">${icon('swap')}</a></li>`;
       }
-      if (sp) {
-        return `<div class="day${isT ? ' today' : ''}" id="d-${d}">${date}
-          <span class="tile k-sp">${sp[0]}</span>
-          <div class="day-r">${tonight}<b>${sp[1]}</b><span class="meta">${sp[2]}</span></div>
-          <div class="day-a"><button class="x" data-unplan="${d}" title="Ta bort" aria-label="Ta bort">✕</button></div>
-        </div>`;
-      }
-      return `<div class="day empty${isT ? ' today' : ''}" id="d-${d}">${date}
-        <a class="tile add" href="#/forslag?d=${d}" aria-label="Föreslå middag">+</a>
-        <div class="day-r">${tonight}<span class="muted small">Inget planerat</span></div>
-        <div class="day-a"><a class="btn sm" href="#/forslag?d=${d}">Föreslå</a><button class="btn sm ghost" data-sp="${d}" title="Äta ute / inte hemma" aria-label="Äta ute">🍽️</button></div>
-      </div>`;
+      return `<li>${sp ? `<span class="plate-sp">${sp[0]}</span>` : dishPic(null, 'sm')}<button class="wr" data-sel="${d}"><b${sp ? '' : ' class="muted"'}>${sp ? sp[1] : 'Tom tallrik'}</b><span>${dayLabel(d)}</span></button>
+        ${sp ? '' : `<a class="btn sm" href="#/forslag?d=${d}">Föreslå</a>`}</li>`;
     }).join('');
-    const title = off === 0 ? 'Den här veckan' : off === 1 ? 'Nästa vecka' : off === -1 ? 'Förra veckan' : `Vecka ${isoWeek(days[0])}`;
     const undo = LAST_FILL && LAST_FILL.every((d) => days.includes(d)) ? LAST_FILL : null;
+    const rel = off === 0 ? 'Den här veckan' : off === 1 ? 'Nästa vecka' : off === -1 ? 'Förra veckan' : '';
     app().innerHTML = `
       <div class="wk-head">
-        <a class="iconbtn" href="#/vecka?w=${off - 1}" aria-label="Föregående vecka">‹</a>
-        <h1>${title}<small>vecka ${isoWeek(days[0])} · ${shortDate(days[0])}–${shortDate(days[6])}</small></h1>
-        <a class="iconbtn" href="#/vecka?w=${off + 1}" aria-label="Nästa vecka">›</a>
+        <h1>Vecka ${isoWeek(days[0])}</h1>
+        <a class="iconbtn" href="#/vecka?w=${off - 1}" aria-label="Föregående vecka">${icon('prev')}</a>
+        <a class="iconbtn" href="#/vecka?w=${off + 1}" aria-label="Nästa vecka">${icon('next')}</a>
+        <a class="iconbtn" href="#/mer" aria-label="Inställningar">${icon('set')}</a>
       </div>
+      <p class="wk-sub">${rel ? rel + ', ' : ''}${shortDate(days[0])}–${shortDate(days[6])}</p>
       <div class="strip">${strip}</div>
-      ${undo ? `<div class="banner"><span>✨ ${undo.length} dagar ifyllda efter kostreglerna</span><button class="linkbtn" id="undo-fill">Ångra</button></div>` : ''}
       ${S.profile.ldl && count ? weekBalance(days) : ''}
-      <div class="days">${rows}</div>
-      ${free ? `<button class="btn full" id="fill" style="margin-top:12px">✨ Fyll ${free === 1 ? 'den tomma dagen' : `${free} tomma dagar`}</button>` : ''}
-      <a class="btn primary full big" href="#/inkop?w=${off}" style="margin-top:10px">Inköpslista · ${count} ${count === 1 ? 'middag' : 'middagar'}</a>
+      ${undo ? `<div class="banner"><span>${undo.length === 1 ? '1 dag ifylld' : `${undo.length} dagar ifyllda`} efter kostreglerna</span><button class="linkbtn" id="undo-fill">Ångra</button></div>` : ''}
+      ${weekHero(sel, sel.d === td ? 'I kväll' : `${dayName(sel.d)} ${shortDate(sel.d)}`)}
+      ${rest.length || free ? `<div class="sec-h"><h2>${off === 0 && WEEK_SEL === td ? 'Resten av veckan' : 'Övriga dagar'}</h2>${free ? `<button class="linkbtn" id="fill">Fyll ${free === 1 ? '1 tom dag' : `${free} tomma`}</button>` : ''}</div>` : ''}
+      <ul class="wk-list">${rows}</ul>
+      <a class="btn full big" href="#/inkop?w=${off}">Inköpslista för ${count} ${count === 1 ? 'middag' : 'middagar'}</a>
       <p class="muted small center">Satser räknas på ${hhText(S.profile.hh)}.</p>`;
-    $$('[data-go]', app()).forEach((b) => b.onclick = () => document.getElementById(b.dataset.go).scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    $$('[data-sel]', app()).forEach((b) => b.onclick = () => {
+      WEEK_SEL = b.dataset.sel; const inList = !b.closest('.strip'); rerenderWeek(q);
+      if (inList) window.scrollTo(0, 0); else { const n = $(`.strip [data-sel="${WEEK_SEL}"]`); if (n) n.focus({ preventScroll: true }); }
+    });
     $$('[data-unplan]', app()).forEach((b) => b.onclick = () => { delete S.plan[b.dataset.unplan]; LAST_FILL = null; save(); rerenderWeek(q); });
     $$('[data-sp]', app()).forEach((b) => b.onclick = () => { S.plan[b.dataset.sp] = '@ute'; save(); rerenderWeek(q); });
     const fill = $('#fill'); if (fill) fill.onclick = () => {
@@ -380,6 +392,19 @@
       LAST_FILL = done; rerenderWeek(q);
     };
     const un = $('#undo-fill'); if (un) un.onclick = () => { LAST_FILL.forEach((d) => delete S.plan[d]); LAST_FILL = null; save(); rerenderWeek(q); };
+  }
+  /* Den valda dagen, stort. */
+  function weekHero({ d, r, sp }, label) {
+    if (!r) {
+      return `<section class="wk-hero none">${sp ? '' : dishPic(null, 'lg')}<div class="wh-t"><p class="tonight">${label}</p><h2>${sp ? sp[1] : 'Tom tallrik'}</h2><p class="muted">${sp ? sp[2] : 'Inget planerat än'}</p></div>
+        <div class="wh-b">${sp ? `<a class="btn primary" href="#/forslag?d=${d}">Föreslå middag</a><button class="btn" data-unplan="${d}">Ta bort</button>` : `<a class="btn primary" href="#/forslag?d=${d}">Föreslå middag</a><button class="btn" data-sp="${d}">Äta ute</button>`}</div></section>`;
+    }
+    const [name, sub] = splitTitle(r.title); const a = analyze(r); const id = encodeURIComponent(r.id);
+    const cook = r.steps && r.steps.length;
+    const sat = S.profile.ldl ? `<br><span class="${a.n[4] > S.profile.satDinner ? 'bad' : ''}">Mättat fett ${fmt(a.n[4])} g</span>` : '';
+    return `<section class="wk-hero">${dishPic(r, 'lg')}<div class="wh-t"><p class="tonight">${label}</p><h2${/\S{12,}/.test(name) ? ' class="long"' : ''}>${esc(name)}</h2>${sub ? `<p class="muted">${esc(sub)}</p>` : ''}<p class="wh-m">${r.active} min aktivt${sat}${a.avoid.length ? '<br><span class="bad">Innehåller något ni undviker</span>' : ''}</p></div>
+      <div class="wh-b">${cook ? `<a class="btn primary" href="#/laga/${id}?d=${d}">Börja laga</a>` : ''}<a class="btn" href="#/r/${id}?d=${d}">Se recept</a></div>
+      <div class="wh-e"><a class="linkbtn" href="#/forslag?d=${d}">Byt rätt</a><button class="linkbtn" data-unplan="${d}">Ta bort från dagen</button></div></section>`;
   }
   function rerenderWeek(q) { const y = window.scrollY; viewWeek(null, q); window.scrollTo(0, y); }
   /* Fyller veckans tomma dagar med samma poängsättning som Förslag: kostreglerna väger tyngst. */
@@ -400,11 +425,8 @@
     const rs = days.map((d) => S.plan[d] && getRecipe(S.plan[d])).filter(Boolean);
     const fish = rs.filter((r) => hasP(r, 'fisk')).length, fet = rs.filter((r) => hasP(r, 'fetkott')).length;
     const sat = rs.reduce((a, r) => a + analyze(r).n[4], 0) / rs.length;
-    return `<div class="card balance"><h2>LDL-balans</h2><div class="kpis">
-      <div class="${fish >= 2 ? 'good' : ''}"><span>Fisk</span><b>${fish} ggr</b><small>mål 2–3/vecka</small></div>
-      <div class="${fet > 1 ? 'bad' : 'good'}"><span>Fett kött/chark</span><b>${fet} ggr</b><small>max 1/vecka</small></div>
-      <div class="${sat > S.profile.satDinner ? 'bad' : 'good'}"><span>Mättat fett</span><b>${fmt(sat)} g</b><small>snitt/middag, max ${fmt(S.profile.satDinner)}</small></div>
-    </div></div>`;
+    const max = S.profile.satDinner, ggr = (n) => `${n} ${n === 1 ? 'gång' : 'gånger'}`;
+    return `<p class="wk-bal"><span>Fisk ${ggr(fish)}${fish >= 2 ? '' : ', mål 2–3'}.</span> <span${sat > max ? ' class="bad"' : ''}>Mättat fett ${fmt(sat)} g i snitt, max ${fmt(max)}.</span>${fet > 1 ? ` <span class="bad">Fett kött ${ggr(fet)}, max 1.</span>` : ''}</p>`;
   }
   function hhText(hh) {
     return `${hhShort(hh)} = ${fmt(portions(hh))} portioner`;
@@ -458,7 +480,7 @@
     const cand = candidates(); const candMap = Object.fromEntries(cand.map((c) => [c.r.id, c]));
     const cards = SG.shown.map((id) => candMap[id] || (getRecipe(id) && { r: getRecipe(id), a: analyze(getRecipe(id)), m: haveMatches(getRecipe(id)) })).filter(Boolean).map(({ r, a, m }) => {
       return `<div class="card sugg">
-        <div class="sugg-h"><span class="tile k-${kindOf(r)}">${emojiOf(r)}</span><h3>${esc(r.title)}</h3></div>
+        <div class="sugg-h">${dishPic(r, 'sm')}<h3>${esc(r.title)}</h3></div>
         <p class="muted">${esc(r.why)}</p>
         <div class="chips">${recipeChips(r, a)}</div>
         ${m.length ? `<p class="have">✓ Har hemma: ${esc(m.join(', '))}</p>` : ''}
@@ -520,7 +542,7 @@
       <input class="search" id="lq" placeholder="Sök recept, ingrediens eller tagg" value="${esc(LIST_Q)}">
       <div class="seg">${['', ...KINDS].filter((k) => !k || rs.some(({ r }) => kindOf(r) === k)).map((k) => `<button data-g="${k}" class="${k === LIST_G ? 'on' : ''}">${k ? KIND[k][1] : 'Alla'}</button>`).join('')}</div>
       <div class="list">${show.map(({ r, a }) => `<a class="card item" href="#/r/${encodeURIComponent(r.id)}">
-        <span class="tile k-${kindOf(r)}">${emojiOf(r)}</span>
+        ${dishPic(r, 'sm')}
         <div><b>${esc(r.title)}</b>${r.seed ? '' : '<span class="muted small">eget recept</span>'}
         <div class="chips">${recipeChips(r, a)}</div></div></a>`).join('') || '<p class="muted">Inga träffar.</p>'}</div>
       <p class="muted small center">${rs.length} recept</p>`;
@@ -556,7 +578,7 @@
         <a class="iconbtn" href="#/bygg/${encodeURIComponent(r.id)}" aria-label="Redigera" title="Redigera">✎</a>
         <button class="iconbtn" id="cp" aria-label="Kopiera som text" title="Kopiera som text">⧉</button>
       </div>
-      <div class="hero k-${kindOf(r)}">${emojiOf(r)}</div>
+      <div class="hero">${dishPic(r, 'lg')}</div>
       <h1>${esc(r.title)}</h1>
       <div class="chips">${kindChip(r)}${chip(`⏱ ${r.active} min aktiv · ${r.total} min totalt`)}${S.profile.ldl ? satChip(n[4]) : ''}${r.lyx ? chip('✨ fredag', 'chip-lyx') : ''}${a.avoid.length ? chip('undvik!', 'chip-bad') : ''}</div>
       <p class="why">${esc(r.why)}</p>
@@ -1084,7 +1106,7 @@
     const p = S.profile;
     const list = (key, label, hint) => `<label class="wide">${label} <span class="muted small">${hint || 'en per rad'}</span><textarea data-list="${key}" rows="3">${esc(p[key].join('\n'))}</textarea></label>`;
     app().innerHTML = `
-      <h1>Mer</h1>
+      <h1>Inställningar</h1>
       <section class="card">
         <h2>Hushåll – standardskalning</h2>
         <div class="scaler">
