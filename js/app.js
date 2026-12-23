@@ -225,6 +225,8 @@
     rows.push({ k: 'Fett', v: `<b>${fmt(fatUnits, 2)} av ${fmt(fatReq, 2)}</b> × fettkälla · ${fats.map((l) => tierDot(ing(l.id)) + esc(ing(l.id).name)).join(', ') || '–'}`, s: !fats.length && fatReq ? 'err' : fatOk ? 'ok' : 'warn' });
     if (!fatOk && fatReq) notes.push(['warn', fatUnits < fatReq ? `För lite fett: ${fmt(fatReq - fatUnits, 2)} fettkälla saknas per portion (t.ex. ${fmt((fatReq - fatUnits) * 15)} g olivolja).` : `För mycket fett: ${fmt(fatUnits - fatReq, 2)} fettkälla för mycket per portion.`]);
 
+    lines.filter((l) => ing(l.id).vara && ing(l.id).nomall && l.role !== 'carb').forEach((l) => notes.push(['info', `${ing(l.id).name} ligger utanför mallen.`]));
+
     /* Huvudgrönsak */
     const mains = by('main'); const carbs = by('carb');
     const mainG = mains.reduce((s, l) => s + l.g, 0);
@@ -936,7 +938,7 @@
       const show = () => {
         const t = inp.value.trim().toLowerCase();
         const list = allIng().filter(PICK[role]).filter((i) => !t || i.name.toLowerCase().includes(t)).slice(0, t ? 12 : 40);
-        res.innerHTML = list.map((i) => `<button data-add="${i.id}">${role === 'fat' ? tierDot(i) : ''}${esc(i.name)}${role === 'fat' ? ` <span class="muted small">${fmt(satPerUnit(i))} g mättat/1×</span>` : ''}${i.g ? ` <span class="muted small">G${i.g}</span>` : ''}${i.nomall ? ' <span class="muted small">bara barn</span>' : ''}${profileTokens().some((x) => i.name.toLowerCase().includes(x)) ? ' <span class="bad small">undvik</span>' : ''}</button>`).join('');
+        res.innerHTML = list.map((i) => `<button data-add="${i.id}">${role === 'fat' ? tierDot(i) : ''}${esc(i.name)}${role === 'fat' ? ` <span class="muted small">${fmt(satPerUnit(i))} g mättat/1×</span>` : ''}${i.g ? ` <span class="muted small">G${i.g}</span>` : ''}${i.nomall ? ` <span class="muted small">${i.vara ? 'utanför mallen' : 'bara barn'}</span>` : ''}${profileTokens().some((x) => i.name.toLowerCase().includes(x)) ? ' <span class="bad small">undvik</span>' : ''}</button>`).join('');
         $$('[data-add]', res).forEach((b) => b.onmousedown = (ev) => { ev.preventDefault(); const i = ing(b.dataset.add); D.lines.push({ id: i.id, g: defaultGrams(role, i), role }); rerender(); });
       };
       inp.onfocus = show; inp.oninput = show; inp.onblur = () => setTimeout(() => (res.innerHTML = ''), 150);
@@ -1039,7 +1041,7 @@
         <div class="pres" id="pres"></div>
         <details><summary>Lägg till recept från banken</summary><div class="sugg-chips">${allRecipes().map((r) => `<button class="chip-btn" data-addr="${esc(r.id)}" data-m="__sel">${esc(r.title)}</button>`).join('')}</div></details>
       </section>
-      <details class="fold small"><summary>Om värdena</summary><p class="muted small">Alla värden är grova uppskattningar per 100 g från vanliga svenska livsmedel och ordinarie priser. Budgeten på ${p.satBudget} g mättat fett motsvarar ca 7 % av energin vid 2 500 kcal. Fettkällor räknas enligt måltidsmallen (t.ex. 15 g olja, 20 g nötter eller 60 g avokado = 1). Ägg räknas som 55 g per styck. Recept räknas som en vuxen mallportion. Det du lägger upp sparas bara i den här webbläsaren – exportera under Inställningar för att flytta.</p></details>`;
+      <details class="fold small"><summary>Om värdena</summary><p class="muted small">Alla värden är grova uppskattningar per 100 g från vanliga svenska livsmedel och ordinarie priser. Varor med märke i namnet har värden från förpackningen, men kolesterol och betaglukan är uppskattade även där. Budgeten på ${p.satBudget} g mättat fett motsvarar ca 7 % av energin vid 2 500 kcal. Fettkällor räknas enligt måltidsmallen (t.ex. 15 g olja, 20 g nötter eller 60 g avokado = 1). Ägg räknas som 55 g per styck. Recept räknas som en vuxen mallportion. Det du lägger upp sparas bara i den här webbläsaren – exportera under Inställningar för att flytta.</p></details>`;
 
     $$('details.meal', app()).forEach((d) => d.addEventListener('toggle', () => { if (d.open) PL_OPEN.add(d.dataset.meal); else PL_OPEN.delete(d.dataset.meal); }));
     const rer = () => { const y = window.scrollY; viewPlate(_, q); window.scrollTo(0, y); };
@@ -1054,8 +1056,9 @@
     const search = () => {
       PL_Q = pq.value; const t = PL_Q.trim().toLowerCase();
       if (!t) { pres.innerHTML = ''; return; }
-      const list = allIng().filter((i) => i.name.toLowerCase().includes(t)).slice(0, 10);
-      pres.innerHTML = list.map((i) => { const g = i.pg || i.fu || (i.pcs && i.pcs < 200 ? i.pcs : 100); return `<button class="pres-i" data-i="${i.id}" data-g="${g}"><span>${esc(i.name)}</span><span class="muted small">${g} g, ${fmt(addN(N0(), i.id, g)[4])} g mättat</span></button>`; }).join('') +
+      const starts = (i) => +!i.name.toLowerCase().startsWith(t);
+      const list = allIng().filter((i) => i.name.toLowerCase().includes(t)).sort((a, b) => starts(a) - starts(b)).slice(0, 12);
+      pres.innerHTML = list.map((i) => { const g = i.port || i.pg || i.fu || (i.pcs && i.pcs < 200 ? i.pcs : 100); return `<button class="pres-i" data-i="${i.id}" data-g="${g}"><span>${esc(i.name)}</span><span class="muted small">${g} g, ${fmt(addN(N0(), i.id, g)[4])} g mättat</span></button>`; }).join('') +
         (list.length ? '' : `<p class="muted small">Hittar inget. <a href="#/mer#ing">Lägg till egen ingrediens</a></p>`);
       $$('.pres-i', pres).forEach((b) => b.onclick = () => { PL_OPEN.add(PL_MEAL); pl[PL_MEAL].push({ i: b.dataset.i, g: +b.dataset.g }); PL_Q = ''; save(); rer(); toast(`${ing(b.dataset.i).name} tillagd till ${MEAL_NAME[PL_MEAL].toLowerCase()}`); });
     };
@@ -1250,7 +1253,7 @@
 
   function claudePrompt() {
     const p = S.profile;
-    const ids = allIng().map((i) => `${i.id}=${i.name}${i.g ? ` [G${i.g}]` : ''}${i.fu ? ` [fett 1×=${i.fu}g]` : ''}${i.carb ? ` [kolh ${CARB_G[i.carb]}g]` : ''}${i.nomall ? ' [bara barn]' : ''}`).join('; ');
+    const ids = allIng().filter((i) => !i.vara).map((i) => `${i.id}=${i.name}${i.g ? ` [G${i.g}]` : ''}${i.fu ? ` [fett 1×=${i.fu}g]` : ''}${i.carb ? ` [kolh ${CARB_G[i.carb]}g]` : ''}${i.nomall ? ' [bara barn]' : ''}`).join('; ');
     return `Skapa ett middagsrecept enligt min måltidsmall och projektinstruktion. Föreslå först kort, när jag godkänt: svara med ENBART JSON (inget annat) i exakt detta format:
 
 {"title":"…","why":"en rad om varför den passar i kväll","active":20,"total":30,"tags":["fisk"],"lyx":false,

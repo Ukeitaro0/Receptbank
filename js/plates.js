@@ -18,6 +18,7 @@
     rakor: ['raka', '#F2805F', '#FBB79C'], agg: ['agg', '#FFFFFF', '#F5B32E'],
     kikartor: ['kula', '#DDB36C', '#C2944C'], svartabonor: ['kula', '#4A3B45', '#30262D'], linser: ['kula', '#E2743A', '#C95A24'],
     halloumi: ['bit', '#F3E3B4', '#CFA75A'], fetaost: ['smul', '#FFFFFF', '#CBD3DB'], mozzarella: ['bit', '#FFFDF6', '#DAD3BF'],
+    'v-falukorv': ['korv', '#D9826B', '#B45E4A'], 'v-fries': ['stav', '#F0CB6B', '#CF9F3A'], 'v-saltgurka': ['skiva', '#C5D08A', '#7E8F3C'],
     /* Grönsaker */
     broccoli: ['bukett', '#3F8A3C', '#5BA74F'], broccolifryst: ['bukett', '#3F8A3C', '#5BA74F'], blomkal: ['bukett', '#EFE3BF', '#D3BE85'], brysselkal: ['kula', '#7DB04E', '#578C35'],
     haricots: ['bona', '#4E9A3F'], vaxbonor: ['bona', '#E6CC5C'], sparris: ['bona', '#6AA648'], sockerartor: ['bona', '#6DB84C'],
