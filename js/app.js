@@ -1270,5 +1270,11 @@ Ingredienser (id=namn): ${ids}`;
   applyTheme();
   renderTimers();
   route();
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    const sw = navigator.serviceWorker, hadOld = !!sw.controller, t0 = Date.now();
+    /* Ny version: ladda om direkt, men bara nyss efter start så att inget pågående avbryts. */
+    let again = false;
+    sw.addEventListener('controllerchange', () => { if (hadOld && !again && Date.now() - t0 < 8000 && !/^#\/(laga|bygg)/.test(location.hash)) { again = true; location.reload(); } });
+    sw.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+  }
 })();
