@@ -367,3 +367,7 @@ li.done .ck::after { content: ''; position: absolute; left: 8px; top: 3px; width
 
 @media (max-width: 380px) { .wd { font-size: .72rem; } .wd .plate, .wd .plate-sp { width: 40px; height: 40px; } .wk-hero > .plate { width: 210px; height: 210px; right: -84px; top: -24px; } .wh-t { width: calc(100% - 118px); } .wh-t h2 { font-size: 1.4rem; } .wh-t h2.long { font-size: 1.22rem; } .wk-head h1 { font-size: 1.75rem; } .wk-head { gap: 6px; } }
 @media print { #nav, #timers, .actions, .r-top, .r-plate, #r-cook, .scaler button { display: none !important; } .r-head { margin-top: 0; } main { padding: 0; } .card { break-inside: avoid; } }
+
+/* Långa varunamn får inte bredda rullistor. */
+select { max-width: 100%; min-width: 0; }
+label:has(> select) { min-width: 0; max-width: 100%; }

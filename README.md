@@ -44,7 +44,7 @@ Mallchecken räknas fram automatiskt ur ingrediensdatabasen. Den kontrollerar:
 
 ## Koppling till Bygg din tallrik
 
-Recepten och tallriken använder samma ingrediensdatabas (`js/data.js`), alltså samma näringsvärden per 100 g och fettkällsdefinitioner. Ett recept på tallriken räknas som en vuxen mallportion.
+Recepten och tallriken använder samma ingrediensdatabas (`js/data.js`), alltså samma näringsvärden per 100 g och fettkällsdefinitioner. Ett recept på tallriken räknas som en vuxen mallportion. Märkesvaror som köps ofta har `vara: true` och näring från förpackningen.
 
 ## Nya recept via Claude
 

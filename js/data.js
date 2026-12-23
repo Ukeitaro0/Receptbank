@@ -15,6 +15,9 @@
  *   pcs   gram per styck, pcsN = enhetsnamn    msk  gram per matsked
  *   fisk  true = fisk/skaldjur     fetkott true = fett kött/chark (max 1 gång/vecka i LDL-läge)
  *   a     avdelning i inköpslistan
+ *   port  startmängd i gram på Tallrik (annars pg, fu eller styckvikt)
+ *   vara  true = märkesvara ni köper. Näring från förpackningen, men kolesterol och betaglukan är uppskattade.
+ *         Skickas inte med i Claude-instruktionen. Med nomall: utanför måltidsmallen.
  */
 (function () {
   const A = { kott: 'Kött & fisk', gront: 'Frukt & grönt', mejeri: 'Mejeri & ägg', skafferi: 'Skafferi', frys: 'Frys', brod: 'Bröd' };
@@ -191,6 +194,25 @@
   ing('havrekli', 'Havrekli', 'other', [380, 17, 7, 50, 1.3, 0, 8], 45, { a: A.skafferi });
   ing('bgflingor', 'BetaVivo havreflingor (Original)', 'other', [332, 20, 4.4, 38, 0.8, 0, 15], 190, { pcs: 20, pcsN: 'portion (0,9 dl)', a: A.skafferi });
   ing('kaffe', 'Kaffe med mjölkskvätt', 'other', [10, 0.5, 0.5, 0.7, 0.3, 2, 0], 12, { a: A.skafferi });
+
+  /* ---------- VAROR NI KÖPER (Willys dec 2026) ---------- */
+  const vara = (id, name, cat, n, p, o) => ing(id, name, cat, n, p, Object.assign({ vara: true }, o));
+  vara('v-knacke', 'Knäckebröd, normalgräddat (Leksands)', 'kid', [350, 8.9, 1.6, 60, 0.3, 0, 1.5], 56, { kid: true, nomall: true, port: 25, pcs: 200, pcsN: 'paket', a: A.brod });
+  vara('v-kaffe', 'Kaffe, svart (bryggt)', 'other', [1, 0.1, 0, 0, 0, 0, 0], 9, { port: 200, a: A.skafferi });
+  vara('v-fries', 'Pommes, Skinny Fries Super Crunch (Aviko)', 'kid', [192, 2, 8, 27, 1, 0, 0], 42, { kid: true, nomall: true, port: 150, pcs: 600, pcsN: 'påse', a: A.frys });
+  vara('v-tacopaj', 'Tacopaj, mexikansk (Felix)', 'other', [339, 8.1, 25, 20, 13, 50, 0], 134, { nomall: true, port: 220, pcs: 220, pcsN: 'st', a: A.frys });
+  vara('v-falukorv', 'Falukorv (Garant)', 'protein', [260, 8.9, 23, 4.2, 8.5, 45, 0], 44, { g: 1, pg: 125, fetkott: true, nomall: true, pcs: 800, pcsN: 'st', a: A.kott });
+  vara('v-salami', 'Salami Milano (Garant)', 'other', [340, 23, 27, 0.1, 11, 90, 0], 236, { fetkott: true, nomall: true, port: 20, pcs: 80, pcsN: 'paket', a: A.kott });
+  vara('v-cheddar', 'Cheddar, riven skotsk 35 % (Allerum)', 'fat', [415, 25, 35, 3, 22, 100, 0], 199, { fu: 25, dairy: true, pcs: 150, pcsN: 'påse', a: A.mejeri });
+  vara('v-grekisk0', 'Grekisk yoghurt 0 % (Arla)', 'other', [59, 9.5, 0.2, 4, 0.1, 3, 0], 37, { dairy: true, port: 175, pcs: 1000, pcsN: 'burk', a: A.mejeri });
+  vara('v-grekisk10', 'Grekisk yoghurt 10 % (Arla Köket)', 'fat', [124, 4.3, 10, 3.4, 6.5, 30, 0], 34, { fu: 50, msk: 15, port: 150, dairy: true, pcs: 1000, pcsN: 'burk', a: A.mejeri });
+  vara('v-parmigiano', 'Parmigiano Reggiano (Garant)', 'fat', [402, 32, 30, 0, 20, 90, 0], 333, { fu: 25, g4: 35, port: 10, dairy: true, pcs: 150, pcsN: 'bit', a: A.mejeri });
+  vara('v-mjolk3', 'Mjölk 3 %, standardmjölk (Garant)', 'other', [59, 3.5, 3, 4.6, 1.9, 11, 0], 12, { dairy: true, port: 100, pcs: 1000, pcsN: 'paket', a: A.mejeri });
+  vara('v-bregott', 'Bregott, normalsaltat 75 %', 'fat', [678, 0.4, 75, 0.4, 33, 130, 0], 100, { fu: 15, msk: 15, port: 5, dairy: true, pcs: 500, pcsN: 'paket', a: A.mejeri });
+  vara('v-cremefraiche', 'Crème fraiche 32 % (Garant)', 'fat', [310, 2.4, 32, 2.4, 20, 95, 0], 60, { fu: 25, msk: 15, port: 30, dairy: true, pcs: 200, pcsN: 'burk', a: A.mejeri });
+  vara('v-aggnudlar', 'Äggnudlar, torra (Spicefield)', 'kid', [375, 12, 1.6, 77, 0.6, 20, 0], 36, { kid: true, nomall: true, port: 60, pcs: 250, pcsN: 'paket', a: A.skafferi });
+  vara('v-saltgurka', 'Saltgurka, skivad (Felix)', 'veg', [12, 0.9, 0, 1.7, 0, 0, 0], 68, { veg: 'side', port: 30, pcs: 440, pcsN: 'burk', a: A.skafferi });
+  vara('v-majonnas', "Majonnäs (Hellmann's)", 'fat', [720, 1.1, 79, 1.4, 6.1, 40, 0], 112, { fu: 15, msk: 15, a: A.skafferi });
 
   window.DB = { list: L, aisles: A };
 })();
