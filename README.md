@@ -7,7 +7,7 @@ En webbapp för vardagsmiddagar enligt måltidsmallen (protein + fett + huvudgr�
 | Flik | Vad den gör |
 |---|---|
 | **Vecka** | Sju små tallrikar, en per dag. Dagens rätt visas stort som *I kväll*; tryck på en annan tallrik för att se, byta eller ta bort den dagens rätt. *Fyll tomma* planerar efter kostreglerna (fisk 2–3 ggr, fett kött max 1, mättat fett per middag) och går att ångra. En dag kan markeras som *Äta ute*. LDL-balansen står på en rad under tallrikarna. |
-| **Recept** | Receptbanken med sökning och filter per rättyp, mallcheck (✓/!) och mallbyggaren för egna recept. Varje recept har *Börja laga mat*. |
+| **Recept** | Receptbanken med alla rätter som tallrikar, sökning, filter per rättyp och mallbyggaren för egna recept. Varje recept har *Börja laga mat*. |
 | **Inköp** | Inköpslista per avdelning i butikens ordning, eller per recept. Hela förpackningar avrundas uppåt. Skafferiet (*Finns hemma*) hålls utanför listan. Egna varor kan läggas till och listan kan delas som text. |
 | **Tallrik** | Bygg din tallrik: mättat fett mot dagsbudget, kolesterol, betaglukan och fettkällor per måltid. |
 
@@ -48,7 +48,7 @@ Recepten och tallriken använder samma ingrediensdatabas (`js/data.js`), alltså
 
 ## Nya recept via Claude
 
-1. Gå till **Inställningar → Nytt recept med Claude → Kopiera instruktion**.
+1. Gå till **Inställningar → Importera recept → Kopiera instruktion**.
 2. Klistra in instruktionen i Claude-projektet tillsammans med din önskan.
 3. Godkänn förslaget i chatten och be om JSON.
 4. Klistra in svaret i appen. Mall, fett och makron räknar appen själv.
