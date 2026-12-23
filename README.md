@@ -6,13 +6,14 @@ En webbapp för vardagsmiddagar enligt måltidsmallen (protein + fett + huvudgr�
 
 | Flik | Vad den gör |
 |---|---|
-| **Vecka** | Veckoremsa med en färgprick per rättyp och dagens rätt som *I kväll*. *Fyll tomma dagar* planerar efter kostreglerna (fisk 2–3 ggr, fett kött max 1, mättat fett per middag) och går att ångra. En dag kan markeras som *Äta ute*. LDL-balansen visas överst. |
+| **Vecka** | Sju små tallrikar, en per dag. Dagens rätt visas stort som *I kväll*; tryck på en annan tallrik för att se, byta eller ta bort den dagens rätt. *Fyll tomma* planerar efter kostreglerna (fisk 2–3 ggr, fett kött max 1, mättat fett per middag) och går att ångra. En dag kan markeras som *Äta ute*. LDL-balansen står på en rad under tallrikarna. |
 | **Recept** | Receptbanken med sökning och filter per rättyp, mallcheck (✓/!) och mallbyggaren för egna recept. Varje recept har *Börja laga mat*. |
 | **Inköp** | Inköpslista per avdelning i butikens ordning, eller per recept. Hela förpackningar avrundas uppåt. Skafferiet (*Finns hemma*) hålls utanför listan. Egna varor kan läggas till och listan kan delas som text. |
 | **Tallrik** | Bygg din tallrik: mättat fett mot dagsbudget, kolesterol, betaglukan och fettkällor per måltid. |
-| **Mer** | Utseende (ljust/mörkt), hushållsskalning, smakprofil, mål, egna ingredienser, import från Claude, backup. |
 
-Förslag per dag nås från veckan (*Föreslå* eller ↻).
+Sökknappen bredvid flikarna öppnar receptsökningen. **Inställningar** nås från veckans övre högra hörn: Utseende (ljust/mörkt), hushållsskalning, smakprofil, mål, egna ingredienser, import från Claude, backup.
+
+Förslag per dag nås från veckan (*Föreslå* eller *Byt rätt*).
 
 ## Matlagningsläge
 
@@ -47,7 +48,7 @@ Recepten och tallriken använder samma ingrediensdatabas (`js/data.js`), alltså
 
 ## Nya recept via Claude
 
-1. Gå till **Mer → Nytt recept med Claude → Kopiera instruktion**.
+1. Gå till **Inställningar → Nytt recept med Claude → Kopiera instruktion**.
 2. Klistra in instruktionen i Claude-projektet tillsammans med din önskan.
 3. Godkänn förslaget i chatten och be om JSON.
 4. Klistra in svaret i appen. Mall, fett och makron räknar appen själv.
@@ -59,11 +60,13 @@ Recepten och tallriken använder samma ingrediensdatabas (`js/data.js`), alltså
 
 ## Data och synk
 
-All data ligger i webbläsarens `localStorage`, och varje enhet har sin egen. Så här flyttar du data mellan mobil och dator: **Mer → Exportera**, och sedan **Importera** filen på den andra enheten.
+All data ligger i webbläsarens `localStorage`, och varje enhet har sin egen. Så här flyttar du data mellan mobil och dator: **Inställningar → Exportera**, och sedan **Importera** filen på den andra enheten.
 
 ## Filer
 
 - `js/data.js` – ingrediensdatabasen (näring, mallroller). Prisfälten finns kvar men visas inte i appen.
 - `js/recipes.js` – startrecept och färdiga tallriksförslag. Mängderna anges per vuxen mallportion.
+- `js/plates.js` – ritar tallriksbilderna ur ingredienslistan. En ny ingrediens får en neutral form tills den läggs till i `LOOK`.
+- `fonts/` – Familjen Grotesk (SIL OFL), ligger lokalt så att den fungerar offline.
 - `js/app.js` – logik och vyer.
 - `css/style.css`, `index.html`, `manifest.webmanifest`, `sw.js` – utseende, PWA och offline.
