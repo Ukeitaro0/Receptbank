@@ -17,7 +17,7 @@ Förslag per dag nås från veckan (*Föreslå* eller *Byt rätt*).
 
 ## Matlagningsläge
 
-Ett steg i taget med stor text. Tider i stegtexten ("10 min", "12–15 min") blir timerknappar. Timrarna ligger kvar längst ner i alla vyer, piper och vibrerar när de är klara och kan förlängas med +1 min. Skärmen hålls tänd så länge läget är öppet.
+Ett steg i taget med stor text, nästa steg i förhand och kärntempen från det steg där den behövs. Tider i stegtexten ("10 min", "12–15 min") blir timerknappar. Timrarna ligger kvar längst ner i alla vyer, piper och vibrerar när de är klara och kan förlängas med +1 min. Skärmen hålls tänd så länge läget är öppet.
 
 Begränsning: en webbapp kan inte ringa när telefonen är låst eller appen ligger i bakgrunden. Timern räknar rätt ändå, men ljudet kommer först när appen visas igen.
 
@@ -28,7 +28,7 @@ Varje recept visar:
 - rubrik och "varför i kväll"
 - ingredienser skalade efter hushållet, med ungefärligt antal (½ huvud, 1 citron) och fettkällorna markerade
 - tillbehör till Viggo, och ett alternativ/byte när det finns
-- steg med dötid och kärntemp
+- steg med *Passa på*, *Medan du väntar* och kärntemp
 - matlåda, laga dubbelt och vardagslyx
 - hopfällt: fett i satsen, mallcheck och näring per portion
 

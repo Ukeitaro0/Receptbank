@@ -131,6 +131,9 @@
     return wrap(small ? 'sm' : 'lg', `<circle class="pl-base" cx="100" cy="100" r="98"/><circle class="pl-well" cx="100" cy="100" r="${small ? 90 : 76}"${liquid ? ` style="fill:${liquid}"` : ''}/><circle class="pl-rim" cx="100" cy="100" r="96"/><g transform="translate(${t} ${t}) scale(${z})">${out.join('')}</g>`);
   }
 
+  /* Färgen som ingrediensen har på tallriken, eller null om den inte syns där. */
+  window.plateColor = (l) => { const k = look(l); return k && (k[0] === 'skiva' && k[2] || k[1]); };
+
   const cache = new Map();
   window.drawPlate = function (r, size) {
     const small = size !== 'lg';

@@ -160,10 +160,12 @@
   const ICON = {
     prev: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="M9 5l7 7-7 7"/>',
     set: '<path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/>',
-    swap: '<path d="M5 12a7 7 0 0 1 12-5l2 2M19 12a7 7 0 0 1-12 5l-2-2M19 5v4h-4M5 19v-4h4"/>'
+    swap: '<path d="M5 12a7 7 0 0 1 12-5l2 2M19 12a7 7 0 0 1-12 5l-2-2M19 5v4h-4M5 19v-4h4"/>',
+    edit: '<path d="M5 19l1-4L16 5l3 3L9 18z"/>', copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 5.5h-8a3 3 0 0 0-3 3v7"/>',
+    close: '<path d="M6 6l12 12M18 6L6 18"/>', list: '<path d="M8 7h12M8 12h12M8 17h12M4 7h.01M4 12h.01M4 17h.01"/>',
+    clock: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/>'
   };
   const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
-  const kindChip = (r) => { const k = kindOf(r); return chip(`${KIND[k][0]} ${KIND[k][1]}`, 'k-' + k); };
 
   function profileTokens() {
     return [...S.profile.avoid, ...S.profile.allergies].map((t) => t.trim().toLowerCase()).filter((t) => t.length >= 3);
@@ -552,42 +554,55 @@
 
   /* ================= Recept ================= */
   let VHH = clone(S.profile.hh);
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  /* "10 min – lägg i potatisen" → "Lägg i potatisen" (tiden finns redan i steget). */
+  const waitText = (t) => cap(t.replace(/^[\d–-]+\s*min\s*[–-]\s*/, ''));
+  const tempValue = (r) => (/\d+(?:\s*[–-]\s*\d+)?°/.exec(r.temp || '') || [''])[0];
+  const tempBox = (r) => { const v = tempValue(r); return r.temp ? `<div class="tempbox"><span><b>Klar vid kärntemp</b><small>${esc(r.temp)}</small></span>${v ? `<strong>${v}</strong>` : ''}</div>` : ''; };
+  const hint = (s) => `${s.smart ? `<p class="hint smart"><b>Passa på</b> ${esc(s.smart)}</p>` : ''}${s.wait ? `<p class="hint"><b>Medan du väntar</b> ${esc(waitText(s.wait))}</p>` : ''}`;
+  /* Ingredienslistan, med samma färgprick som maten har på tallriken. */
+  function ingList(r, P) {
+    const order = ['protein', 'main', 'carb', 'side', 'fat', 'other'];
+    return `<ul class="ings">${order.flatMap((role) => r.lines.filter((l) => l.role === role)).map((l) => {
+      const c = window.plateColor(l); const note = [l.role === 'fat' ? 'fettkälla' : '', l.note || ''].filter(Boolean).join(', ');
+      return `<li><i${c ? ` style="background:${c}"` : ' class="no"'}></i><span>${esc(ing(l.id).name)}${note ? `<small>${esc(cap(note))}</small>` : ''}</span><span class="num">${amount(l.id, l.g * P)}</span></li>`;
+    }).join('')}</ul>`;
+  }
   function viewRecipe(parts, q) {
     const r = getRecipe(parts[0]);
     if (!r) { app().innerHTML = '<p>Receptet finns inte.</p><a href="#/recept">Till recepten</a>'; return; }
     const d = q.get('d'); const preview = q.get('preview');
     const a = analyze(r); const P = portions(VHH);
-    const roles = ['protein', 'fat', 'main', 'side', 'carb', 'other'];
-    const ingRows = roles.map((role) => {
-      const ls = r.lines.filter((l) => l.role === role); if (!ls.length) return '';
-      return `<tr class="grp"><th colspan="2">${ROLE_NAME[role]}</th></tr>` + ls.map((l) => {
-        const i = ing(l.id);
-        return `<tr class="${role === 'fat' ? 'fatrow' : ''}"><td>${role === 'fat' ? tierDot(i) : ''}${esc(i.name)}${l.note ? ` <span class="muted small">– ${esc(l.note)}</span>` : ''}</td><td class="num">${amount(l.id, l.g * P)}</td></tr>`;
-      }).join('');
-    }).join('');
     const fats = r.lines.filter((l) => l.role === 'fat');
     const fatRows = fats.map((l) => { const i = ing(l.id); const u = l.g / (i.fu || 15); return `<li>${tierDot(i)}<b>${esc(i.name)}</b> ${amount(l.id, l.g * P)}${l.note ? ` – ${esc(l.note)}` : ''} = <b>${fmt(u * P, 1)} ×</b> <span class="muted">(${fmt(u, 2)} × /portion)</span></li>`; }).join('');
-    const kidG = kidGrams(r, VHH);
+    const kidG = kidGrams(r, VHH); const [name, sub] = splitTitle(r.title);
+    const cookHref = r.steps.length ? `#/laga/${encodeURIComponent(r.id)}${d ? '?d=' + d : ''}` : '';
     const n = a.n;
     const planned = Object.keys(S.plan).filter((x) => S.plan[x] === r.id && x >= today()).sort()[0];
     const issues = a.rows.filter((x) => x.s === 'warn' || x.s === 'err').length + a.notes.filter(([s]) => s === 'warn' || s === 'err').length;
 
     app().innerHTML = `
-      <div class="topbar">
-        <a class="iconbtn" href="${d ? '#/vecka' : '#/recept'}" aria-label="Tillbaka">‹</a><span class="sp"></span>
-        <a class="iconbtn" href="#/bygg/${encodeURIComponent(r.id)}" aria-label="Redigera" title="Redigera">✎</a>
-        <button class="iconbtn" id="cp" aria-label="Kopiera som text" title="Kopiera som text">⧉</button>
+      <div class="r-plate">${dishPic(r, 'lg')}</div>
+      <div class="topbar r-top">
+        <a class="iconbtn" href="${d ? '#/vecka' : '#/recept'}" aria-label="Tillbaka">${icon('prev')}</a><span class="sp"></span>
+        ${cookHref && !(preview && d) ? `<a class="btn primary mini-cook" href="${cookHref}" tabindex="-1" aria-hidden="true">Börja laga</a>` : ''}
+        <a class="iconbtn" href="#/bygg/${encodeURIComponent(r.id)}" aria-label="Redigera" title="Redigera">${icon('edit')}</a>
+        <button class="iconbtn" id="cp" aria-label="Kopiera som text" title="Kopiera som text">${icon('copy')}</button>
       </div>
-      <div class="hero">${dishPic(r, 'lg')}</div>
-      <h1>${esc(r.title)}</h1>
-      <div class="chips">${kindChip(r)}${chip(`⏱ ${r.active} min aktiv · ${r.total} min totalt`)}${S.profile.ldl ? satChip(n[4]) : ''}${r.lyx ? chip('✨ fredag', 'chip-lyx') : ''}${a.avoid.length ? chip('undvik!', 'chip-bad') : ''}</div>
-      <p class="why">${esc(r.why)}</p>
-      ${preview && d ? `<div class="card cta"><span>Passar den ${dayName(d).toLowerCase()}?</span><button class="btn primary" id="ok">Godkänn</button><a class="btn ghost" href="#/forslag?d=${d}">Tillbaka</a></div>` : ''}
+      <header class="r-head">
+        <h1>${esc(name)}</h1>
+        ${sub ? `<p class="r-sub">med ${esc(sub)}</p>` : ''}
+        <p>${r.active} min aktivt, ${r.total} totalt.${S.profile.ldl ? ` <span class="${n[4] > S.profile.satDinner ? 'bad' : ''}">Mättat fett ${fmt(n[4])} g.</span>` : ''}${r.lyx ? ' Fredagsrätt.' : ''}</p>
+        ${a.avoid.length ? `<p class="bad"><b>Innehåller något ni undviker: ${esc(a.avoid.join(', '))}</b></p>` : ''}
+        ${r.why ? `<p class="muted">${esc(r.why)}</p>` : ''}
+        ${preview && d ? `<div class="r-go"><button class="btn primary big" id="ok">Välj till ${dayName(d).toLowerCase()}</button><a class="btn big" href="#/forslag?d=${d}">Tillbaka</a></div>`
+          : cookHref ? `<a class="btn primary full big" id="r-cook" href="${cookHref}">Börja laga</a>` : ''}
+      </header>
 
       <section class="card">
         <div class="ing-head">
           <h2>Ingredienser</h2>
-          <details class="portions"><summary>${hhShort(VHH)}</summary>
+          <details class="portions"><summary>${VHH.adults + VHH.boxes} portioner${VHH.kids ? (VHH.kids > 1 ? ` + ${VHH.kids} barn` : ' + Viggo') : ''}</summary>
             <div class="scaler">
               <label>Vuxna ${stepper('adults', VHH.adults)}</label>
               <label>Matlådor ${stepper('boxes', VHH.boxes)}</label>
@@ -596,10 +611,10 @@
             <button class="linkbtn" id="save-hh">Spara som standard</button>
           </details>
         </div>
-        <table class="ing">${ingRows}</table>
-        ${r.kid && kidG ? `<div class="kidline"><b>Till Viggo:</b> ${esc(ing(r.kid.id).name.toLowerCase())} ${amount(r.kid.id, kidG)}<span class="muted"> – lagas separat. ${esc(r.kid.how)}</span></div>` : ''}
-        ${r.mageSwap ? `<p class="alt">🔁 <b>Alternativ:</b> ${esc(r.mageSwap)}</p>` : ''}
-        <details class="fold"><summary><span class="fatdot"></span>Fett i satsen: ${fmt(a.fatUnits * P, 1)} × fettkälla</summary>
+        ${ingList(r, P)}
+        ${r.kid && kidG ? `<div class="kidline"><b>Till Viggo:</b> ${esc(ing(r.kid.id).name.toLowerCase())} ${amount(r.kid.id, kidG)}<br><span class="muted">${esc(r.kid.how)}</span></div>` : ''}
+        ${r.mageSwap ? `<p class="alt"><b>Alternativ</b> ${esc(r.mageSwap)}</p>` : ''}
+        <details class="fold"><summary>Fett i satsen: ${fmt(a.fatUnits * P, 1)} × fettkälla</summary>
           <ul class="fatlist">${fatRows || '<li>Inget tillsatt fett.</li>'}</ul>
           <p class="muted small">Mallen: grupp ${a.group || '–'} → ${fmt(a.fatReq, 2)} × per portion.${S.profile.ldl ? ' <span class="fatdot t-green"></span>omättat <span class="fatdot t-yellow"></span>ost/mejeri <span class="fatdot t-red"></span>mättat' : ''}</p>
         </details>
@@ -607,14 +622,14 @@
 
       <section class="card">
         <h2>Gör så här</h2>
-        <ol class="steps">${r.steps.map((s) => `<li>${esc(s.t)}${s.smart ? `<div class="bubble smart"><b>⚡ Passa på</b> ${esc(s.smart)}</div>` : ''}${s.wait ? `<div class="bubble wait"><b>⏳ Dötid</b> ${esc(s.wait)}</div>` : ''}</li>`).join('')}</ol>
-        ${r.temp ? `<p class="temp">🌡 ${esc(r.temp)}</p>` : ''}
+        <ol class="steps">${r.steps.map((s) => `<li><p>${esc(s.t)}</p>${hint(s)}</li>`).join('')}</ol>
+        ${tempBox(r)}
       </section>
 
       <section class="card tips">
-        <p>📦 <b>Matlåda${r.boxOk === false ? ' – passar dåligt' : ''}:</b> ${esc(r.box || '–')}</p>
-        ${r.double ? `<p>×2 <b>Laga dubbelt:</b> ${esc(r.double)}</p>` : ''}
-        ${r.upgrade ? `<p>✨ <b>Vardagslyx:</b> ${esc(r.upgrade)}</p>` : ''}
+        <p><b>Matlåda${r.boxOk === false ? ', passar dåligt' : ''}</b> ${esc(r.box || '–')}</p>
+        ${r.double ? `<p><b>Laga dubbelt</b> ${esc(r.double)}</p>` : ''}
+        ${r.upgrade ? `<p><b>Vardagslyx</b> ${esc(r.upgrade)}</p>` : ''}
       </section>
 
       <details class="card fold">
@@ -633,11 +648,16 @@
       </details>
 
       <div class="actions">
-        <select id="plan-d" class="plan-sel"><option value="">📅 Planera…</option>${[...weekDays(0), ...weekDays(1)].map((x) => `<option value="${x}" ${x === (d || planned) ? 'selected' : ''}>${dayName(x)} ${shortDate(x)}${S.plan[x] && S.plan[x] !== r.id ? ' (upptagen)' : ''}</option>`).join('')}</select>
-        <button class="btn" id="to-plate">🍽 Lägg på tallriken</button>
-      </div>
-      ${r.steps.length ? `<div class="cookbar"><a class="btn primary full big" href="#/laga/${encodeURIComponent(r.id)}${d ? '?d=' + d : ''}">🍳 Börja laga mat</a></div>` : ''}`;
+        <select id="plan-d" class="plan-sel"><option value="">Planera…</option>${[...weekDays(0), ...weekDays(1)].map((x) => `<option value="${x}" ${x === (d || planned) ? 'selected' : ''}>${dayName(x)} ${shortDate(x)}${S.plan[x] && S.plan[x] !== r.id ? ' (upptagen)' : ''}</option>`).join('')}</select>
+        <button class="btn" id="to-plate">Lägg på tallriken</button>
+      </div>`;
 
+    /* Knappen flyttar upp i listen när den skrollats bort, i stället för att täcka ingredienserna. */
+    const big = $('#r-cook'), mini = $('.mini-cook');
+    if (big && mini && 'IntersectionObserver' in window) new IntersectionObserver(([e]) => {
+      const show = !e.isIntersecting && e.boundingClientRect.top < 100;
+      mini.classList.toggle('show', show); mini.parentElement.classList.toggle('stuck', show); mini.tabIndex = show ? 0 : -1; mini.setAttribute('aria-hidden', String(!show));
+    }, { rootMargin: '-60px 0px 0px 0px' }).observe(big);
     $$('.stepper', app()).forEach((s) => $$('button', s).forEach((b) => b.onclick = () => {
       VHH[s.dataset.key] = Math.max(0, VHH[s.dataset.key] + +b.dataset.d); const y = window.scrollY; route(); window.scrollTo(0, y);
       const dd = $('details.portions'); if (dd) dd.open = true;
@@ -695,8 +715,9 @@
     saveTimers(); renderTimers();
   }
   function renderTimers() {
-    $('#timers').innerHTML = TIMERS.map((t) => `<div class="tm${t.done ? ' done' : ''}" data-tid="${t.id}"><span class="tm-i">⏱</span><span class="tm-l"><small>${esc(t.title)}</small><b>${esc(t.label)}</b></span><span class="tm-left"></span><button data-add aria-label="Lägg till en minut">+1</button><button data-x aria-label="Stäng timern">✕</button><i class="tm-bar"><i></i></i></div>`).join('');
+    $('#timers').innerHTML = TIMERS.map((t) => `<div class="tm${t.done ? ' done' : ''}" data-tid="${t.id}"><span class="tm-l"><b>${esc(t.label)}</b><small>${esc(splitTitle(t.title)[0])}</small></span><span class="tm-left"></span><button data-add aria-label="Lägg till en minut">+1 min</button><button data-x aria-label="Stäng timern">${icon('close')}</button><i class="tm-bar"><i></i></i></div>`).join('');
     document.body.classList.toggle('has-timers', TIMERS.length > 0);
+    document.body.style.setProperty('--timers', `${TIMERS.length * 68}px`);
     if (TIMERS.length && !tickH) tickH = setInterval(tick, 500);
     if (!TIMERS.length && tickH) { clearInterval(tickH); tickH = null; }
     tick();
@@ -731,15 +752,28 @@
     } catch (e) { wakeLock = null; }
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.body.classList.contains('cooking')) keepAwake(true); });
-  /* Plockar ut tider ur stegtexten: "10 min", "12–15 min" (den kortare), "1 timme". */
+  /* Plockar ut tider ur stegtexten: "10 min", "12–15 min" (den kortare), "1 timme".
+   * "(fryst lax: 20 min …)" får etiketten "fryst". */
   function stepTimers(s) {
     const out = [];
     const re = /(\d+)(?:\s*[–-]\s*\d+)?\s*(min(?:uter)?|tim(?:mar|me)?)(?![a-zåäö])/gi;
     [s.t, s.wait].filter(Boolean).forEach((txt) => {
       let m; re.lastIndex = 0;
-      while ((m = re.exec(txt))) { const min = +m[1] * (/^tim/i.test(m[2]) ? 60 : 1); if (min > 0 && min <= 600 && !out.includes(min)) out.push(min); }
+      while ((m = re.exec(txt))) {
+        const min = +m[1] * (/^tim/i.test(m[2]) ? 60 : 1);
+        const l = /\(([a-zåäö]+)[^():]*:\s*$/i.exec(txt.slice(0, m.index));
+        if (min > 0 && min <= 600 && !out.some((x) => x.min === min)) out.push({ min, label: l ? l[1].toLowerCase() : '' });
+      }
     });
     return out;
+  }
+  /* Första steget där proteinet tillagas på tid. Därifrån visas kärntempen. */
+  function tempStep(r) {
+    const key = (r.temp || '').toLowerCase().split(/[:\s]/)[0];
+    const re = /^färs/.test(key) ? /färs|biff|burgar/ : new RegExp(key.slice(0, 5).replace(/[^a-zåäöé]/g, '') || '.');
+    const timed = r.steps.map((s, i) => (stepTimers({ t: s.t }).length ? i : -1)).filter((i) => i >= 0);
+    const hit = timed.find((i) => re.test(r.steps[i].t.toLowerCase()));
+    return hit !== undefined ? hit : timed.length ? timed[0] : r.steps.length - 1;
   }
   function viewCook(parts, q) {
     const r = getRecipe(parts[0]);
@@ -749,37 +783,36 @@
     const N = r.steps.length; COOK.i = Math.max(0, Math.min(COOK.i, N));
     const i = COOK.i; const s = r.steps[i]; const P = portions(VHH);
     const back = `#/r/${encodeURIComponent(r.id)}${d ? '?d=' + d : ''}`;
+    /* En lång parentes sist i steget blir en egen, lugnare rad. */
+    const m = s && /^(.*\S)\s*\((.{20,})\)\.?$/.exec(s.t);
+    const main = m ? m[1].replace(/([^.!?])$/, '$1.') : s && s.t, extra = m ? cap(m[2]).replace(/([^.!?])$/, '$1.') : '';
+    const next = r.steps[i + 1];
     const body = s
-      ? `<p class="cook-n">Steg ${i + 1} av ${N}</p>
-         <p class="cook-t">${esc(s.t)}</p>
-         ${s.smart ? `<div class="bubble smart"><b>⚡ Passa på</b> ${esc(s.smart)}</div>` : ''}
-         ${s.wait ? `<div class="bubble wait"><b>⏳ Dötid</b> ${esc(s.wait)}</div>` : ''}
-         <div class="cook-timers">${stepTimers(s).map((m) => `<button class="btn" data-timer="${m}">⏱ Timer ${m} min</button>`).join('')}</div>
-         ${r.temp && i === N - 1 ? `<p class="temp">🌡 ${esc(r.temp)}</p>` : ''}`
-      : `<div class="cook-done"><p class="cook-n">Klart</p>
-         <p class="cook-t">Smaklig måltid!</p>
-         ${r.temp ? `<p class="temp">🌡 ${esc(r.temp)}</p>` : ''}
-         ${r.box ? `<p>📦 <b>Matlåda${r.boxOk === false ? ' – passar dåligt' : ''}:</b> ${esc(r.box)}</p>` : ''}
-         <button class="btn primary full big" id="ck-plate">🍽 Lägg på tallriken</button>
-         <a class="btn ghost full" href="${back}">Tillbaka till receptet</a></div>`;
+      ? `<h1 class="cook-t${main.length > 90 ? ' long' : ''}">${esc(main)}</h1>
+         ${extra ? `<p class="cook-x">${esc(extra)}</p>` : ''}
+         <div class="cook-timers">${stepTimers(s).map((t) => `<button class="btn" data-timer="${t.min}" data-label="${esc(t.label)}" aria-label="Starta timer ${t.min} min${t.label ? ', ' + esc(t.label) : ''}">${icon('clock')}${t.min} min${t.label ? `, ${esc(t.label)}` : ''}</button>`).join('')}</div>
+         ${hint(s)}
+         ${r.temp && i >= tempStep(r) ? tempBox(r) : ''}
+         ${next ? `<p class="cook-next"><b>Sen:</b> ${esc(next.t)}</p>` : ''}`
+      : `<div class="cook-done">${dishPic(r, 'lg')}<h1 class="cook-t">Smaklig måltid!</h1>
+         ${r.box ? `<p><b>Matlåda${r.boxOk === false ? ', passar dåligt' : ''}</b> ${esc(r.box)}</p>` : ''}
+         <button class="btn primary full big" id="ck-plate">Lägg på tallriken</button>
+         <a class="btn full big" href="${back}">Tillbaka till receptet</a></div>`;
     app().innerHTML = `
-      <div class="cook-top"><a class="iconbtn" href="${back}" aria-label="Stäng matlagningsläget">✕</a><b class="serif">${esc(r.title)}</b><button class="iconbtn" id="ck-ing" aria-label="Visa ingredienser">☰</button></div>
+      <div class="cook-top"><a class="iconbtn" href="${back}" aria-label="Stäng matlagningsläget">${icon('close')}</a><b aria-live="polite">${s ? `Steg ${i + 1} av ${N}` : 'Klart'}</b><button class="iconbtn" id="ck-ing" aria-label="Visa ingredienser">${icon('list')}</button></div>
+      <div class="cook-bar" aria-hidden="true">${r.steps.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('')}</div>
       <div class="cook-body">${body}</div>
-      <div class="cook-nav">
-        <button class="btn ghost big" id="ck-prev" ${i === 0 ? 'disabled' : ''}>‹ Bakåt</button>
-        <div class="dots">${[...Array(N + 1)].map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
-        <button class="btn primary big" id="ck-next" ${i === N ? 'disabled' : ''}>${i === N - 1 ? 'Klar ✓' : 'Nästa ›'}</button>
-      </div>
-      <dialog class="sheet" id="ck-sheet"><div class="sheet-in">
-        <div class="sheet-h"><h2>Ingredienser</h2><button class="iconbtn" id="ck-close" aria-label="Stäng">✕</button></div>
+      <div class="cook-nav"><button class="btn" id="ck-prev" aria-label="Föregående steg" ${i === 0 ? 'disabled' : ''}>${icon('prev')}</button>${s ? `<button class="btn primary" id="ck-next">${i === N - 1 ? 'Klar' : 'Nästa steg'}</button>` : ''}</div>
+      <dialog class="sheet" id="ck-sheet" aria-label="Ingredienser"><div class="sheet-in">
+        <div class="sheet-h"><h2>Ingredienser</h2><button class="iconbtn" id="ck-close" aria-label="Stäng">${icon('close')}</button></div>
         <p class="muted small">${hhText(VHH)}</p>
-        <table class="ing">${r.lines.map((l) => `<tr><td>${l.role === 'fat' ? tierDot(ing(l.id)) : ''}${esc(ing(l.id).name)}${l.note ? ` <span class="muted small">– ${esc(l.note)}</span>` : ''}</td><td class="num">${amount(l.id, l.g * P)}</td></tr>`).join('')}
-        ${r.kid && kidGrams(r, VHH) ? `<tr><td>Till Viggo: ${esc(ing(r.kid.id).name.toLowerCase())}</td><td class="num">${amount(r.kid.id, kidGrams(r, VHH))}</td></tr>` : ''}</table>
+        ${ingList(r, P)}
+        ${r.kid && kidGrams(r, VHH) ? `<div class="kidline"><b>Till Viggo:</b> ${esc(ing(r.kid.id).name.toLowerCase())} ${amount(r.kid.id, kidGrams(r, VHH))}</div>` : ''}
       </div></dialog>`;
     const step = (n) => { COOK.i = Math.max(0, Math.min(N, i + n)); viewCook(parts, q); window.scrollTo(0, 0); };
     $('#ck-prev').onclick = () => step(-1);
-    $('#ck-next').onclick = () => step(1);
-    $$('[data-timer]', app()).forEach((b) => b.onclick = () => { startTimer(+b.dataset.timer, `Steg ${i + 1} · ${b.dataset.timer} min`, r.title); toast(`Timer ${b.dataset.timer} min startad`); });
+    const nx = $('#ck-next'); if (nx) nx.onclick = () => { step(1); const b = $('#ck-next'); if (b) b.focus({ preventScroll: true }); };
+    $$('[data-timer]', app()).forEach((b) => b.onclick = () => { startTimer(+b.dataset.timer, `Steg ${i + 1}${b.dataset.label ? ', ' + b.dataset.label : ''}`, r.title); toast(`Timer ${b.dataset.timer} min startad`); });
     const sheet = $('#ck-sheet');
     $('#ck-ing').onclick = () => (sheet.showModal ? sheet.showModal() : sheet.setAttribute('open', ''));
     $('#ck-close').onclick = () => (sheet.close ? sheet.close() : sheet.removeAttribute('open'));
